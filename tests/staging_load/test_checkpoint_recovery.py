@@ -31,9 +31,9 @@ import asyncpg
 import pytest
 import redis.asyncio as aioredis
 
-from llm_client.config import Settings
 from llm_client.orchestration.checkpointers.composite import RedisPostgresCheckpointer
-from llm_client.orchestration.checkpointers.factory import build_checkpointer
+from llm_client.orchestration.checkpointers.postgres_checkpointer import PostgresCheckpointer
+from llm_client.orchestration.checkpointers.redis_checkpointer import RedisCheckpointer
 
 pytestmark = [pytest.mark.staging_load]
 
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS agent_checkpoints (
 
 def make_checkpoint(offset_seconds: float = 0.0) -> dict:
     """A valid LangGraph-shaped checkpoint with a distinct, ordered timestamp."""
-    ts = datetime(2026, 9, 27, 10, 0, 0, tzinfo=UTC) + timedelta(seconds=offset_seconds)
+    ts = datetime.now(UTC) + timedelta(seconds=offset_seconds)
     return {
         "id": str(uuid.uuid4()),
         "ts": ts.isoformat(),
@@ -185,21 +185,23 @@ def _restart_container(logical_name: str) -> None:
         pytest.fail(f"Failed to restart {container}: {exc}")
 
 
-def _build_checkpointer() -> RedisPostgresCheckpointer:
+async def _build_checkpointer() -> tuple[RedisPostgresCheckpointer, asyncpg.Pool, aioredis.Redis]:
     """Build a fresh RedisPostgresCheckpointer (simulates process restart)."""
-    settings = Settings()
-    settings.checkpoint_backend = os.getenv("CHECKPOINT_BACKEND", "redis_postgres")
-    settings.redis_checkpoint_url = REDIS_URL
-    settings.database_url = PG_DSN_ASYNC
-    settings.redis_checkpoint_ttl_seconds = 86400
-    settings.checkpoint_flush_interval_seconds = 5
-    settings.checkpoint_flush_batch_size = 50
+    redis_client = aioredis.from_url(REDIS_URL, decode_responses=False)
+    await redis_client.ping()
+    pool = await asyncpg.create_pool(PG_DSN, min_size=1, max_size=5)
+    async with pool.acquire() as conn:
+        await conn.execute(AGENT_CHECKPOINTS_DDL)
 
-    bundle = build_checkpointer(settings)
-    if not bundle.checkpointer or not isinstance(bundle.checkpointer, RedisPostgresCheckpointer):
-        pytest.fail("Could not build RedisPostgresCheckpointer")
-
-    return bundle.checkpointer
+    checkpointer = RedisPostgresCheckpointer(
+        redis_checkpointer=RedisCheckpointer(redis_client=redis_client, ttl_seconds=86400),
+        postgres_checkpointer=PostgresCheckpointer(
+            pg_pool=pool,
+            flush_interval_seconds=5,
+            flush_batch_size=50,
+        ),
+    )
+    return checkpointer, pool, redis_client
 
 
 async def _write_checkpoints(
@@ -237,7 +239,7 @@ async def _verify_recovery(
     assert recovered["channel_values"] == original_last["channel_values"], "Recovery: wrong state"
 
     # Verify we can list all checkpoints
-    all_checkpoints = list(checkpointer.alist(config, limit=100))
+    all_checkpoints = [cp async for cp in checkpointer.alist(config, limit=100)]
     assert len(all_checkpoints) >= len(original_checkpoints), "Recovery: missing checkpoints"
 
     return recovered
@@ -290,7 +292,7 @@ async def _run_scenario(
         "passed": True,
     }
     thread_ids = [f"b6-recovery-{scenario}-{uuid.uuid4().hex[:8]}" for _ in range(threads)]
-    checkpointer = _build_checkpointer()
+    checkpointer, pool, redis_client = await _build_checkpointer()
     try:
         original = {}
         for thread_id in thread_ids:
@@ -308,28 +310,35 @@ async def _run_scenario(
         if reset_redis_after_restart:
             await _flush_redis_checkpoint_db()
 
-        fresh = _build_checkpointer()
-        started = time.perf_counter()
-        stats = await fresh.recover(timeout_seconds=30.0)
-        report["elapsed_s"] = round(time.perf_counter() - started, 3)
-        report["recovery_time_s"] = report["elapsed_s"]
-        for key in (
-            "pg_checkpoints_recovered",
-            "redis_delta_replayed",
-            "conflicts_resolved",
-            "corrupted_states",
-            "threads_skipped",
-        ):
-            report[key] = stats.get(key, 0)
+        fresh, fresh_pool, fresh_redis = await _build_checkpointer()
+        try:
+            started = time.perf_counter()
+            stats = await fresh.recover(timeout_seconds=30.0)
+            report["elapsed_s"] = round(time.perf_counter() - started, 3)
+            report["recovery_time_s"] = report["elapsed_s"]
+            for key in (
+                "pg_checkpoints_recovered",
+                "redis_delta_replayed",
+                "conflicts_resolved",
+                "corrupted_states",
+                "threads_skipped",
+            ):
+                report[key] = stats.get(key, 0)
 
-        for thread_id in thread_ids:
-            recovered = await _verify_recovery(fresh, thread_id, original[thread_id])
-            report["data_loss_s"] = _data_loss_seconds(original[thread_id], recovered)
+            for thread_id in thread_ids:
+                recovered = await _verify_recovery(fresh, thread_id, original[thread_id])
+                report["data_loss_s"] = _data_loss_seconds(original[thread_id], recovered)
+        finally:
+            await fresh_redis.aclose()
+            await fresh_pool.close()
     except Exception as exc:
         report["passed"] = False
         report["error"] = f"{type(exc).__name__}: {exc}"
         _write_json_report(report)
         raise
+    finally:
+        await redis_client.aclose()
+        await pool.close()
     _write_json_report(report)
     return report
 

@@ -26,6 +26,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 import asyncpg
 import httpx
@@ -33,11 +34,30 @@ import pytest
 import redis.asyncio as aioredis
 from fastapi import FastAPI
 
-from llm_client.config import Settings
 from llm_client.orchestration.checkpointers.composite import RedisPostgresCheckpointer
-from llm_client.orchestration.checkpointers.factory import build_checkpointer
+from llm_client.orchestration.checkpointers.postgres_checkpointer import PostgresCheckpointer
+from llm_client.orchestration.checkpointers.redis_checkpointer import RedisCheckpointer
 
 pytestmark = [pytest.mark.staging_load]
+
+PG_DSN_ASYNC = os.getenv(
+    "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client"
+)
+PG_DSN = PG_DSN_ASYNC.replace("postgresql+asyncpg://", "postgresql://").split("?")[0]
+REDIS_CHECKPOINT_URL = os.getenv("REDIS_CHECKPOINT_URL", "redis://127.0.0.1:6379/1")
+REPORTS_DIR = Path(__file__).resolve().parents[2] / "reports"
+
+AGENT_CHECKPOINTS_DDL = """
+CREATE TABLE IF NOT EXISTS agent_checkpoints (
+    thread_id UUID NOT NULL,
+    checkpoint_id UUID NOT NULL,
+    parent_id UUID,
+    state JSONB NOT NULL,
+    metadata JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (thread_id, checkpoint_id)
+);
+"""
 
 SAMPLE_TARGET = int(os.getenv("CHECKPOINT_LATENCY_SAMPLES", "1000"))
 SESSIONS_CONCURRENT = int(os.getenv("CHECKPOINT_SESSIONS_CONCURRENT", "50"))
@@ -96,42 +116,48 @@ def _build_app(checkpointer):
 
 @pytest.fixture
 async def test_handle():
-    """Setup real RedisPostgresCheckpointer and test app."""
+    """Setup a live RedisPostgresCheckpointer and test app."""
+    redis_client = None
+    pool = None
+    client = None
+
     # Check if services are available
     try:
-        # Test Redis DB 1 (checkpoint DB)
-        redis_client = aioredis.from_url("redis://127.0.0.1:6379/1", decode_responses=False)
+        redis_client = aioredis.from_url(REDIS_CHECKPOINT_URL, decode_responses=False)
         await redis_client.ping()
-        await redis_client.aclose()
-
-        # Test PostgreSQL
-        conn = await asyncpg.connect("postgresql://postgres:postgres@localhost:5434/llm_client")
-        await conn.close()
-    except (ConnectionError, TimeoutError):
+        pool = await asyncpg.create_pool(PG_DSN, min_size=1, max_size=5)
+        async with pool.acquire() as conn:
+            await conn.execute(AGENT_CHECKPOINTS_DDL)
+    except Exception:  # noqa: BLE001 - any driver error means "not reachable"
+        if redis_client is not None:
+            await redis_client.aclose()
+        if pool is not None:
+            await pool.close()
         pytest.skip("Staging services not available")
 
-    # Build composite checkpointer
-    settings = Settings()
-    settings.checkpoint_backend = "redis_postgres"
-    settings.redis_checkpoint_url = "redis://127.0.0.1:6379/1"
-    settings.database_url = "postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client"
-    settings.redis_checkpoint_ttl_seconds = 86400
-    settings.checkpoint_flush_interval_seconds = 5
-    settings.checkpoint_flush_batch_size = 50
-
-    bundle = build_checkpointer(settings)
-    if not bundle.checkpointer:
-        pytest.skip("Could not build RedisPostgresCheckpointer")
+    checkpointer = RedisPostgresCheckpointer(
+        redis_checkpointer=RedisCheckpointer(
+            redis_client=redis_client,
+            ttl_seconds=86400,
+        ),
+        postgres_checkpointer=PostgresCheckpointer(
+            pg_pool=pool,
+            flush_interval_seconds=5,
+            flush_batch_size=50,
+        ),
+    )
 
     try:
-        # Build FastAPI app with the checkpointer
-        app = _build_app(bundle.checkpointer)
+        app = _build_app(checkpointer)
         transport = httpx.ASGITransport(app=app)
         client = httpx.AsyncClient(transport=transport, base_url="http://test", timeout=30.0)
 
-        yield TestHandle(checkpointer=bundle.checkpointer, http=client)
+        yield TestHandle(checkpointer=checkpointer, http=client)
     finally:
-        await client.aclose()
+        if client is not None:
+            await client.aclose()
+        await redis_client.aclose()
+        await pool.close()
 
 
 async def _run_session(handle: TestHandle, session_id: str) -> list[float]:
@@ -222,8 +248,8 @@ async def test_checkpoint_latency_p99_below_2ms(test_handle):
     print(f"[checkpoint-latency] {json.dumps(report, sort_keys=True)}")
 
     # Save report to file for trend tracking
-    os.makedirs("reports", exist_ok=True)
-    report_file = f"reports/checkpoint_latency_{datetime.now(UTC).strftime('%Y-%m-%d')}.json"
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    report_file = REPORTS_DIR / f"checkpoint_latency_{datetime.now(UTC).strftime('%Y-%m-%d')}.json"
 
     def _write_report():
         with open(report_file, "w", encoding="utf-8") as f:

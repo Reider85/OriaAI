@@ -61,15 +61,15 @@ jobs:
     - uses: actions/checkout@v4
     
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.11'
-    
+
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -e .
-    
+        pip install -e ".[dev]"
+
     - name: Wait for services
       run: |
         # Wait for PostgreSQL
@@ -82,6 +82,11 @@ jobs:
           echo "Waiting for Redis..."
           sleep 2
         done
+
+    - name: Prepare database
+      env:
+        DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
+      run: alembic upgrade head
     
     - name: Run checkpoint latency test
       run: |
@@ -98,7 +103,8 @@ jobs:
       with:
         name: checkpoint-latency-results
         path: |
-          tests/staging_load/*.json
+          reports/*.json
+          tests/staging_load/reports/*.json
         retention-days: 7
 
   checkpoint-recovery:
@@ -151,14 +157,14 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.11'
 
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -e .
+        pip install -e ".[dev]"
 
     - name: Wait for services
       run: |
@@ -172,6 +178,11 @@ jobs:
           echo "Waiting for Redis..."
           sleep 2
         done
+
+    - name: Prepare database
+      env:
+        DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
+      run: alembic upgrade head
 
     - name: Run checkpoint recovery test (${{ matrix.scenario.name }})
       run: |
@@ -189,7 +200,7 @@ jobs:
         name: checkpoint-recovery-${{ matrix.scenario.name }}-results
         path: |
           reports/*.json
-          tests/staging_load/*.json
+          tests/staging_load/reports/*.json
         retention-days: 7
 
   checkpoint-durability:
@@ -229,15 +240,15 @@ jobs:
     - uses: actions/checkout@v4
     
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.11'
-    
+
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        pip install -e .
-    
+        pip install -e ".[dev]"
+
     - name: Wait for services
       run: |
         # Wait for PostgreSQL
@@ -250,6 +261,11 @@ jobs:
           echo "Waiting for Redis..."
           sleep 2
         done
+
+    - name: Prepare database
+      env:
+        DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
+      run: alembic upgrade head
     
     - name: Run checkpoint durability test
       run: |
@@ -259,7 +275,9 @@ jobs:
         REDIS_URL: redis://localhost:6379/0
         REDIS_CHECKPOINT_URL: redis://localhost:6379/1
         DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
-        DURABILITY_SPEEDUP: "50"  # Use 50x speedup for CI to reduce time
+        DURABILITY_SPEEDUP: "7200"
+        DURABILITY_SESSIONS: "100"
+        DURABILITY_MAX_SECONDS: "600"
     
     - name: Upload durability results
       if: always()
@@ -267,32 +285,35 @@ jobs:
       with:
         name: checkpoint-durability-results
         path: |
-          tests/staging_load/*.json
+          reports/*.json
+          tests/staging_load/reports/*.json
         retention-days: 7
 
   alert:
     name: Alert on Failure
     needs: [checkpoint-latency, checkpoint-recovery, checkpoint-durability]
     runs-on: ubuntu-latest
+    env:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
     if: always() && (needs.checkpoint-latency.result == 'failure' || needs.checkpoint-recovery.result == 'failure' || needs.checkpoint-durability.result == 'failure')
     steps:
     - name: Send failure alert
-      if: needs.checkpoint-latency.result == 'failure'
+      if: env.SLACK_WEBHOOK_URL != '' && needs.checkpoint-latency.result == 'failure'
       run: |
         curl -X POST -H 'Content-type: application/json' \
           --data "{\"text\":\"🚨 Checkpoint staging test failed: checkpoint-latency. See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} for details.\"}" \
-          "${{ secrets.SLACK_WEBHOOK_URL }}"
+          "$SLACK_WEBHOOK_URL"
 
     - name: Send recovery failure alert
-      if: needs.checkpoint-recovery.result == 'failure'
+      if: env.SLACK_WEBHOOK_URL != '' && needs.checkpoint-recovery.result == 'failure'
       run: |
         curl -X POST -H 'Content-type: application/json' \
           --data "{\"text\":\"🚨 Checkpoint recovery scenario failed (planned restart / redis crash / pg crash / simultaneous crash). See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} for failed scenarios.\"}" \
-          "${{ secrets.SLACK_WEBHOOK_URL }}"
+          "$SLACK_WEBHOOK_URL"
 
     - name: Send durability failure alert
-      if: needs.checkpoint-durability.result == 'failure'
+      if: env.SLACK_WEBHOOK_URL != '' && needs.checkpoint-durability.result == 'failure'
       run: |
         curl -X POST -H 'Content-type: application/json' \
           --data "{\"text\":\"🚨 Checkpoint staging test failed: checkpoint-durability. See ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} for details.\"}" \
-          "${{ secrets.SLACK_WEBHOOK_URL }}"
+          "$SLACK_WEBHOOK_URL"
