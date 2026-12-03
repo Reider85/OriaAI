@@ -44,15 +44,18 @@ jobs:
   # F-1 k6 variant against real staging web-server (workflow_dispatch manual
   # trigger works even when the secret is absent; scheduled runs skip if unset).
   cancel-latency-k6:
-    if: ${{ secrets.STAGING_BASE_URL != '' }}
     runs-on: ubuntu-latest
+    env:
+      STAGING_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: grafana/setup-k6-action@v1
+        if: env.STAGING_BASE_URL != ''
       - name: k6 cancel latency against staging
+        if: env.STAGING_BASE_URL != ''
         run: k6 run tests/staging_load/k6_cancel_latency.js
         env:
-          BASE_URL: ${{ secrets.STAGING_BASE_URL }}
+          BASE_URL: ${{ env.STAGING_BASE_URL }}
 
   # F-2 PII leak audit — integration-level run against staging-like infra.
   pii-leak-audit:

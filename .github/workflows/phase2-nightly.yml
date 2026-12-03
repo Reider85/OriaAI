@@ -49,18 +49,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: ${{ env.HF_CACHE_KEY }}
@@ -101,7 +101,7 @@ jobs:
             json.dump(report, f, indent=2)
           "
       - name: Upload checkpoint latency results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: checkpoint-latency-staging-${{ env.PIPELINE_DATE }}
@@ -116,18 +116,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: ${{ env.HF_CACHE_KEY }}
@@ -149,7 +149,7 @@ jobs:
           mkdir -p test-results/checkpoint-recovery
           pytest tests/staging_load/test_checkpoint_recovery.py -v --timeout=1200 --junitxml=test-results/checkpoint-recovery/junit.xml
       - name: Upload checkpoint recovery results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: checkpoint-recovery-staging-${{ env.PIPELINE_DATE }}
@@ -164,18 +164,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: ${{ env.HF_CACHE_KEY }}
@@ -198,7 +198,7 @@ jobs:
           mkdir -p test-results/reranker-ab-test
           python scripts/ab_test_reranker.py --queries 50 --output test-results/reranker-ab-test/
       - name: Upload reranker A/B test results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: reranker-ab-test-staging-${{ env.PIPELINE_DATE }}
@@ -213,18 +213,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: ${{ env.HF_CACHE_KEY }}
@@ -247,7 +247,7 @@ jobs:
           mkdir -p test-results/hybrid-rag-ab-test
           python scripts/ab_test_hybrid_rag.py --queries 30 --output test-results/hybrid-rag-ab-test/
       - name: Upload hybrid RAG A/B test results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: hybrid-rag-ab-test-staging-${{ env.PIPELINE_DATE }}
@@ -262,11 +262,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
@@ -289,7 +289,7 @@ jobs:
           mkdir -p test-results/web-search-integration
           pytest tests/unit/test_web_search.py::test_web_search_basic_functionality -v --timeout=180 --junitxml=test-results/web-search-integration/junit.xml
       - name: Upload web search integration results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: web-search-integration-staging-${{ env.PIPELINE_DATE }}
@@ -304,18 +304,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: ${{ env.HF_CACHE_KEY }}
@@ -338,7 +338,7 @@ jobs:
           mkdir -p test-results/rag-query-integration
           pytest tests/unit/test_rag_pipeline.py::test_integration_with_identity_reranker -v --timeout=300 --junitxml=test-results/rag-query-integration/junit.xml
       - name: Upload RAG query integration results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rag-query-integration-staging-${{ env.PIPELINE_DATE }}
@@ -353,11 +353,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
@@ -379,7 +379,7 @@ jobs:
           mkdir -p test-results/sse-tool-events
           pytest tests/unit/test_sse.py::test_sse_tool_events_staging -v --timeout=120 --junitxml=test-results/sse-tool-events/junit.xml
       - name: Upload SSE tool events results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: sse-tool-events-staging-${{ env.PIPELINE_DATE }}
@@ -394,11 +394,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache pip
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
@@ -420,7 +420,7 @@ jobs:
           mkdir -p test-results/idealidad
           python scripts/collect_idealidad_metrics.py --output test-results/idealidad/metrics_${{ env.PIPELINE_DATE }}.json
       - name: Upload ideality results
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: idealidad-metric-${{ env.PIPELINE_DATE }}
@@ -449,9 +449,6 @@ jobs:
       - name: Notify Slack
         uses: rtCamp/action-slack-notify@v2
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-        with:
-          status: ${{ job.status }}
-          channel: '#ci-notifications'
-          fields: repo,message,commit,author,action,eventName,ref,workflow,job
-          color: ${{ job.status }} == 'success' ? 'good' : (job.status == 'failure' ? 'danger' : 'warning')
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_CHANNEL: '#ci-notifications'
+          SLACK_COLOR: ${{ job.status }}
