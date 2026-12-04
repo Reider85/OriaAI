@@ -87,8 +87,13 @@ def make_checkpoint(session_id: str, node_num: int) -> dict:
     }
 
 
+def thread_id_for(session_id: str) -> str:
+    """Map a readable session label to the UUID thread_id the schema requires."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"oriaai/checkpoint-durability/{session_id}"))
+
+
 def config_for(session_id: str) -> dict:
-    return {"configurable": {"thread_id": f"b6-dur-{session_id}"}}
+    return {"configurable": {"thread_id": thread_id_for(session_id)}}
 
 
 async def _services_ready() -> bool:
@@ -143,8 +148,22 @@ def _resolve_container(logical_name: str) -> str:
     )
 
 
-def _kill_container(logical_name: str) -> None:
-    """Kill a Docker container with SIGKILL."""
+async def _wait_for_services(timeout_seconds: float = 30.0) -> None:
+    """Poll until Redis and PostgreSQL accept connections again."""
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if await _services_ready():
+            return
+        await asyncio.sleep(1)
+    raise RuntimeError(f"Services did not become ready within {timeout_seconds:.0f}s after restart")
+
+
+def _kill_container(logical_name: str) -> str:
+    """Kill a Docker container with SIGKILL and return its resolved name.
+
+    The name is returned because ``docker ps`` only lists running containers, so
+    it cannot be resolved again once the container has been killed.
+    """
     container = _resolve_container(logical_name)
     try:
         subprocess.run(
@@ -155,11 +174,12 @@ def _kill_container(logical_name: str) -> None:
         )
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"Failed to kill {container}: {exc}")
+    return container
 
 
-def _restart_container(logical_name: str) -> None:
-    """Restart a Docker container."""
-    container = _resolve_container(logical_name)
+def _restart_container(logical_name: str, container: str | None = None) -> None:
+    """Restart a Docker container, reusing a name resolved before it was killed."""
+    container = container or _resolve_container(logical_name)
     try:
         subprocess.run(
             ["docker", "restart", container],
@@ -167,8 +187,6 @@ def _restart_container(logical_name: str) -> None:
             capture_output=True,
             timeout=30,
         )
-        # Wait for health check
-        time.sleep(5)
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"Failed to restart {container}: {exc}")
 
@@ -329,9 +347,10 @@ async def test_checkpoint_durability_7day_simulation():
             if current_sim_hours % REDIS_RESTART_INTERVAL_SIM_HOURS == 0 and current_sim_hours > 0:
                 print(f"[durability] Redis restart at {current_sim_hours}h simulated")
                 await checkpointer._postgres._flush()
-                _kill_container("redis")
+                redis_container = _kill_container("redis")
                 await asyncio.sleep(1)
-                _restart_container("redis")
+                _restart_container("redis", redis_container)
+                await _wait_for_services()
 
                 # Simulate process restart with new checkpointer
                 checkpointer = await _new_checkpointer()
@@ -348,11 +367,12 @@ async def test_checkpoint_durability_7day_simulation():
         # Phase 3: Final simultaneous crash and recovery
         print("[durability] Final simultaneous crash at end of week")
         await checkpointer._postgres._flush()
-        _kill_container("redis")
-        _kill_container("postgres")
+        redis_container = _kill_container("redis")
+        pg_container = _kill_container("postgres")
         await asyncio.sleep(1)
-        _restart_container("redis")
-        _restart_container("postgres")
+        _restart_container("redis", redis_container)
+        _restart_container("postgres", pg_container)
+        await _wait_for_services()
 
         # Simulate process restart with new checkpointer
         final_checkpointer = await _new_checkpointer()

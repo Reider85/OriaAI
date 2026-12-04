@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS agent_checkpoints (
     parent_id UUID,
     state JSONB NOT NULL,
     metadata JSONB,
-    created_at TIMESTAMP(timezone=True) NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (thread_id, checkpoint_id)
 );
 """
@@ -155,8 +155,22 @@ def _resolve_container(logical_name: str) -> str:
     )
 
 
-def _kill_container(logical_name: str) -> None:
-    """Kill a Docker container with SIGKILL."""
+async def _wait_for_services(timeout_seconds: float = 30.0) -> None:
+    """Poll until Redis and PostgreSQL accept connections again."""
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if await _services_ready():
+            return
+        await asyncio.sleep(1)
+    pytest.fail(f"Services did not become ready within {timeout_seconds:.0f}s after restart")
+
+
+def _kill_container(logical_name: str) -> str:
+    """Kill a Docker container with SIGKILL and return its resolved name.
+
+    The name is returned because ``docker ps`` only lists running containers, so
+    it cannot be resolved again once the container has been killed.
+    """
     container = _resolve_container(logical_name)
     try:
         subprocess.run(
@@ -167,11 +181,12 @@ def _kill_container(logical_name: str) -> None:
         )
     except subprocess.CalledProcessError as exc:
         pytest.fail(f"Failed to kill {container}: {exc}")
+    return container
 
 
-def _restart_container(logical_name: str) -> None:
-    """Restart a Docker container."""
-    container = _resolve_container(logical_name)
+def _restart_container(logical_name: str, container: str | None = None) -> None:
+    """Restart a Docker container, reusing a name resolved before it was killed."""
+    container = container or _resolve_container(logical_name)
     try:
         subprocess.run(
             ["docker", "restart", container],
@@ -179,8 +194,6 @@ def _restart_container(logical_name: str) -> None:
             capture_output=True,
             timeout=30,
         )
-        # Wait for health check
-        time.sleep(5)
     except subprocess.CalledProcessError as exc:
         pytest.fail(f"Failed to restart {container}: {exc}")
 
@@ -291,22 +304,22 @@ async def _run_scenario(
         "samples_per_thread": samples,
         "passed": True,
     }
-    thread_ids = [f"b6-recovery-{scenario}-{uuid.uuid4().hex[:8]}" for _ in range(threads)]
+    thread_ids = [str(uuid.uuid4()) for _ in range(threads)]
     checkpointer, pool, redis_client = await _build_checkpointer()
     try:
         original = {}
         for thread_id in thread_ids:
             original[thread_id] = await _write_checkpoints(checkpointer, thread_id, samples)
 
-        if kill_redis:
-            _kill_container("redis")
-        if kill_pg:
-            _kill_container("postgres")
+        redis_container = _kill_container("redis") if kill_redis else None
+        pg_container = _kill_container("postgres") if kill_pg else None
         await asyncio.sleep(1)
         if kill_redis:
-            _restart_container("redis")
+            _restart_container("redis", redis_container)
         if kill_pg:
-            _restart_container("postgres")
+            _restart_container("postgres", pg_container)
+        if kill_redis or kill_pg:
+            await _wait_for_services()
         if reset_redis_after_restart:
             await _flush_redis_checkpoint_db()
 
