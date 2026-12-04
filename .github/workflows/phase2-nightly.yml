@@ -7,7 +7,6 @@ on:
 
 env:
   PYTHON_VERSION: '3.11'
-  HF_CACHE_KEY: 'huggingface-v1-{{ hashFiles("pyproject.toml") }}'
   PIPELINE_DATE: ${{ github.event.schedule || github.run_number }}
 
 jobs:
@@ -16,36 +15,45 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      redis-url: ${{ steps.start-infra.outputs.redis-url }}
-      postgres-url: ${{ steps.start-infra.outputs.postgres-url }}
-      minio-url: ${{ steps.start-infra.outputs.minio-url }}
-      vault-url: ${{ steps.start-infra.outputs.vault-url }}
+      redis-url: ${{ steps.urls.outputs.redis-url }}
+      redis-checkpoint-url: ${{ steps.urls.outputs.redis-checkpoint-url }}
+      redis-semantic-url: ${{ steps.urls.outputs.redis-semantic-url }}
+      postgres-url: ${{ steps.urls.outputs.postgres-url }}
+      minio-url: ${{ steps.urls.outputs.minio-url }}
+      vault-url: ${{ steps.urls.outputs.vault-url }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Start infrastructure
-        id: start-infra
+      - name: Export staging service URLs
+        id: urls
         run: |
-          echo "Starting docker-compose infrastructure..."
-          docker-compose up -d redis postgres minio vault prometheus grafana agent-service idealidad-exporter
-          
-          # Wait for services to be healthy
-          echo "Waiting for services to be healthy..."
-          for service in redis postgres minio vault prometheus grafana agent-service idealidad-exporter; do
-            timeout 120 bash -c "until docker-compose ps $service | grep -q 'healthy'; do sleep 2; done"
-          done
-          
-          # Output service URLs
-          echo "redis-url=redis://localhost:6379/0" >> $GITHUB_OUTPUT
-          echo "redis-semantic-url=redis://localhost:6380/2" >> $GITHUB_OUTPUT
-          echo "postgres-url=postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client" >> $GITHUB_OUTPUT
-          echo "minio-url=http://localhost:9000" >> $GITHUB_OUTPUT
-          echo "vault-url=http://localhost:8200" >> $GITHUB_OUTPUT
+          echo "redis-url=redis://127.0.0.1:6380/0" >> "$GITHUB_OUTPUT"
+          echo "redis-checkpoint-url=redis://127.0.0.1:6380/1" >> "$GITHUB_OUTPUT"
+          echo "redis-semantic-url=redis://127.0.0.1:6380/2" >> "$GITHUB_OUTPUT"
+          echo "postgres-url=postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client" >> "$GITHUB_OUTPUT"
+          echo "minio-url=http://127.0.0.1:9000" >> "$GITHUB_OUTPUT"
+          echo "vault-url=http://127.0.0.1:8200" >> "$GITHUB_OUTPUT"
 
   checkpoint-latency-staging:
     name: Checkpoint Latency (Staging)
     runs-on: ubuntu-latest
     needs: setup-staging
     timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6380:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: llm_client
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d llm_client"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -56,14 +64,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: ${{ env.HF_CACHE_KEY }}
+          key: "huggingface-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             huggingface-v1-
       - name: Install dependencies
@@ -71,7 +79,7 @@ jobs:
       - name: Run checkpoint latency test
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -113,6 +121,23 @@ jobs:
     runs-on: ubuntu-latest
     needs: setup-staging
     timeout-minutes: 25
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6380:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: llm_client
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d llm_client"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -123,14 +148,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: ${{ env.HF_CACHE_KEY }}
+          key: "huggingface-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             huggingface-v1-
       - name: Install dependencies
@@ -138,7 +163,7 @@ jobs:
       - name: Run checkpoint recovery test
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -171,14 +196,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: ${{ env.HF_CACHE_KEY }}
+          key: "huggingface-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             huggingface-v1-
       - name: Install dependencies
@@ -186,7 +211,7 @@ jobs:
       - name: Run reranker A/B test
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -220,14 +245,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: ${{ env.HF_CACHE_KEY }}
+          key: "huggingface-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             huggingface-v1-
       - name: Install dependencies
@@ -235,7 +260,7 @@ jobs:
       - name: Run hybrid RAG A/B test
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -269,7 +294,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Install dependencies
@@ -277,7 +302,7 @@ jobs:
       - name: Run web search integration test
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -311,14 +336,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Cache HuggingFace
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: ${{ env.HF_CACHE_KEY }}
+          key: "huggingface-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             huggingface-v1-
       - name: Install dependencies
@@ -326,7 +351,7 @@ jobs:
       - name: Run RAG query integration test
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -360,7 +385,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Install dependencies
@@ -368,7 +393,7 @@ jobs:
       - name: Run SSE tool events test
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -401,7 +426,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/pip
-          key: 'pip-v1-{{ hashFiles("pyproject.toml") }}'
+          key: "pip-v1-${{ hashFiles('pyproject.toml') }}"
           restore-keys: |
             pip-v1-
       - name: Install dependencies
@@ -409,7 +434,7 @@ jobs:
       - name: Run ideality metric collection
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
-          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-url }}/1
+          REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
           DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
@@ -428,16 +453,6 @@ jobs:
           retention-days: 30
 
   
-
-  cleanup-staging:
-    name: Cleanup Staging Environment
-    runs-on: ubuntu-latest
-    needs: [setup-staging, checkpoint-latency-staging, checkpoint-recovery-staging, reranker-ab-test-staging, hybrid-rag-ab-test-staging, web-search-integration-staging, rag-query-integration-staging, sse-tool-events-staging, idealidad-metric]
-    if: always()
-    steps:
-      - uses: actions/checkout@v4
-      - name: Stop infrastructure
-        run: docker-compose down -v
 
   notify-slack:
     name: Notify Slack

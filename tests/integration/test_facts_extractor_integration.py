@@ -21,9 +21,7 @@ class TestFactsExtractorIntegration:
     @pytest.fixture
     def engine(self):
         """Create async engine for test database."""
-        settings = get_settings()
-        db_url = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
-        return create_async_engine(db_url)
+        return create_async_engine(settings.database_url)
 
     @pytest.fixture
     def async_session(self, engine):
