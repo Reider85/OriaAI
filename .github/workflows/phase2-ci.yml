@@ -99,13 +99,12 @@ jobs:
           - 5432:5432
         options: --health-cmd pg_isready -U postgres -d llm_client --health-interval 10s --health-timeout 5s --health-retries 5
       minio:
-        image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+        image: bitnamilegacy/minio:2025.7.23-debian-12-r5
         env:
           MINIO_ROOT_USER: minioadmin
           MINIO_ROOT_PASSWORD: minioadmin
         ports:
           - 9000:9000
-        command: server /data --console-address ":9001"
         options: --health-cmd "curl -f http://localhost:9000/minio/health/ready" --health-interval 10s --health-timeout 5s --health-retries 5
       vault:
         image: hashicorp/vault:latest
@@ -139,12 +138,13 @@ jobs:
       - name: Create MinIO buckets + ILM retention rules
         run: |
           docker run --rm --network host \
-            quay.io/minio/mc:latest \
-            sh -c '
+            --entrypoint /bin/sh \
+            bitnamilegacy/minio:2025.7.23-debian-12-r5 \
+            -c '
               set -e
               mc alias set local http://127.0.0.1:9000 minioadmin minioadmin
-              mc mb -p --ignore-existing local/llm-client-forensic
-              mc mb -p --ignore-existing local/llm-client-files
+              mc mb --ignore-existing local/llm-client-forensic
+              mc mb --ignore-existing local/llm-client-files
               mc ilm rule add local/llm-client-forensic --expire-days 90 --noncurrent-expire-days 90
               mc ilm rule add local/llm-client-files --expire-days 30
               mc ls local/

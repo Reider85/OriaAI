@@ -446,7 +446,7 @@ The `docs/migration_adr_005_to_015.md` document covers the migration plan from A
 | `minio-init` fails with `Connection refused` | Wait for MinIO to become `healthy` (`docker-compose ps`) before running `minio-init` |
 | `vault-init` reports "path is already in use" | Idempotent script — re-running is safe (`2>/dev/null \|\| echo`) |
 | Vault "unknown key type aes256-gcm" | Use `type=aes256-gcm96` (current Vault naming for AES-256-GCM) |
-| `minio/minio` or `minio/mc` pull denied | Docker Hub repos removed (2026-09). Use `quay.io/minio/...` images (already in compose) |
+| `minio/minio` or `quay.io/minio/...` pull denied | Docker Hub minio repos removed (2026-09); quay.io/minio now returns 401. Use `bitnamilegacy/minio` (bundles `mc`; data dir `/bitnami/minio/data`) |
 | Redis does not answer `PONG` | `docker-compose logs redis` — check for `maxmemory` warnings |
 | Port `6379` is already in use | This repo mounts Redis on `6380:6379`. Update `REDIS_URL` in `.env` if you change it |
 | MinIO Console returns 403 | Verify `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` in `.env` |

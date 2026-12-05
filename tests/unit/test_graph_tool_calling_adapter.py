@@ -4,20 +4,19 @@ Tests the integration of ToolCallingAdapter into the LangGraph agent builder,
 ensuring proper mode selection, fallback behavior, and tool binding.
 """
 
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
+import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 
 from llm_client.agent.graph import build_agent_graph
 from llm_client.agent.tool_calling_adapter import (
-    ToolCallingMode,
-    get_tool_calling_adapter,
     HybridBoundModel,
     ReActBoundModel,
+    ToolCallingMode,
+    get_tool_calling_adapter,
 )
-from llm_client.agent.provider import LLMProviderFactory
 
 
 class MockChatModel(BaseChatModel):
@@ -96,6 +95,7 @@ class TestGraphToolCallingAdapter:
                 model="gpt-4o",
                 tool_calling_mode=ToolCallingMode.NATIVE
             )
+            assert graph is not None
             
             # Verify adapter was used and chose explicit NATIVE mode
             adapter.choose_mode.assert_called_once_with("openai", "gpt-4o", ToolCallingMode.NATIVE)
@@ -122,6 +122,7 @@ class TestGraphToolCallingAdapter:
                 model="gpt-4o",
                 tool_calling_mode=ToolCallingMode.REACT
             )
+            assert graph is not None
             
             # Verify adapter was used and chose explicit REACT mode
             adapter.choose_mode.assert_called_once_with("openai", "gpt-4o", ToolCallingMode.REACT)
@@ -182,6 +183,7 @@ class TestGraphToolCallingAdapter:
                 model="claude-3-haiku",
                 tool_calling_mode=ToolCallingMode.REACT
             )
+            assert graph is not None
             
             # Verify explicit mode takes precedence
             adapter.choose_mode.assert_called_with("anthropic", "claude-3-haiku", ToolCallingMode.REACT)
@@ -201,6 +203,7 @@ class TestGraphToolCallingAdapter:
                     provider="openai", 
                     model="gpt-4o"
                 )
+                assert graph is not None
                 
 # Verify logging of mode selection (there might be multiple calls, e.g., semantic cache + tool calling)
             tool_calling_logs = [call for call in mock_logger.info.call_args_list
@@ -260,7 +263,6 @@ class TestGraphToolCallingAdapterIntegration:
 
     def test_real_adapter_integration(self):
         """Test integration with real ToolCallingAdapter."""
-        from llm_client.agent.tool_calling_adapter import get_tool_calling_adapter
         
         # Get real adapter
         adapter = get_tool_calling_adapter()

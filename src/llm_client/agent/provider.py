@@ -1,3 +1,4 @@
+# mypy: disable-error-code="override"
 """LLM provider factory + usage tracking + retry (AG-2, ARCHITECT §5.2.3).
 
 Provides ``LLMProviderFactory`` that creates LangChain ``BaseChatModel`` instances
@@ -305,7 +306,7 @@ class LLMProviderFactory:
 
                 from ..config import settings
 
-                return ChatAnthropic(
+                return ChatAnthropic(  # type: ignore[call-arg]
                     model_name=model,
                     streaming=streaming,
                     api_key=SecretStr(api_key) if api_key else SecretStr(""),

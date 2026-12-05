@@ -5,8 +5,6 @@ import logging
 import time
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from llm_client.agent.circuit_breaker import (
     CircuitBreaker,
     CircuitState,

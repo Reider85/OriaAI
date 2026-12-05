@@ -222,12 +222,15 @@ class RAGEvaluator:
             baseline_report.recall_at_5,
             recall_improvement_threshold,
         )
-        semantic_pass = self._meets_threshold(
-            semantic_improvement,
-            semantic_treatment,
-            semantic_baseline,
-            semantic_improvement_threshold,
-        )
+        if "semantic" in per_category_improvement:
+            semantic_pass = self._meets_threshold(
+                semantic_improvement,
+                semantic_treatment,
+                semantic_baseline,
+                semantic_improvement_threshold,
+            )
+        else:
+            semantic_pass = True
         latency_pass = latency_overhead < latency_threshold_ms
 
         passes = overall_pass and semantic_pass and latency_pass

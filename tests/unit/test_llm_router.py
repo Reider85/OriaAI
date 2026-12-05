@@ -209,8 +209,8 @@ class TestLLMRouterIntegration:
 
     def setup_method(self):
         """Reset singleton for each test."""
-        import llm_client.agent.router as router_module
         import llm_client.agent.model_cost_table as cost_table_module
+        import llm_client.agent.router as router_module
 
         router_module._router = None
         cost_table_module._table = None

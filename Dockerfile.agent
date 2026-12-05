@@ -16,8 +16,8 @@ RUN apt-get update && apt-get install -y \
 COPY pyproject.toml README.md ./
 
 # Install Python dependencies with CPU-only torch to avoid CUDA download
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir \
+RUN pip install --no-cache-dir --retries 5 --timeout 120 --upgrade pip && \
+    pip install --no-cache-dir --retries 5 --timeout 120 \
     torch --extra-index-url https://download.pytorch.org/whl/cpu \
     sentence-transformers \
     langgraph>=0.2.0 \
@@ -46,10 +46,10 @@ RUN pip install --no-cache-dir --upgrade pip && \
     huggingface-hub>=0.23.0
 
 # pgvector needs the extra index URL for Docker
-RUN pip install --no-cache-dir --extra-index-url https://pypi.ngrok.io pgvector>=0.3.4
+RUN pip install --no-cache-dir --retries 5 --timeout 120 --extra-index-url https://pypi.ngrok.io pgvector>=0.3.4
 
 # Install optional dependencies
-RUN pip install --no-cache-dir \
+RUN pip install --no-cache-dir --retries 5 --timeout 120 \
     cohere>=5.0.0 \
     chromadb>=0.5.0 \
     langchain-chroma>=0.2.0 \
@@ -64,7 +64,7 @@ COPY migrations/ ./migrations/
 COPY alembic.ini ./
 
 # Install the package itself
-RUN pip install --no-cache-dir -e .
+RUN pip install --no-cache-dir --retries 5 --timeout 120 -e .
 
 # Create models directory for local models
 RUN mkdir -p /app/models

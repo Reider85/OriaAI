@@ -33,7 +33,7 @@ class TestMigration009RevisionChain:
 
         # Test relationship cascade configuration
         relationship = Document.facts.property
-        assert relationship.cascade == "all, delete-orphan", (
+        assert relationship.cascade.delete_orphan, (
             "Document.facts should cascade delete-orphan"
         )
 
@@ -94,15 +94,15 @@ class TestMigration009RevisionChain:
     def test_documentfact_embedding_type(self):
         """Test DocumentFact fact_embedding is Vector type."""
         # Check that the fact_embedding column is defined as Vector
+        from pgvector.sqlalchemy import Vector
+
         fact_embedding_col = DocumentFact.__table__.columns.fact_embedding
-        assert fact_embedding_col.type.__class__.__name__ == "Vector", (
+        assert isinstance(fact_embedding_col.type, Vector), (
             "fact_embedding should be Vector type"
         )
 
         # Check dimension
-        assert fact_embedding_col.type.dimensions == 1536, (
-            "fact_embedding should have dimension 1536"
-        )
+        assert fact_embedding_col.type.dim == 1536, "fact_embedding should have dimension 1536"
 
     def test_normalize_metadata_event(self):
         """Test normalize_metadata event prevents None metadata."""

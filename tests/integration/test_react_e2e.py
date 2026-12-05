@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import json
-from unittest.mock import AsyncMock
 
 import pytest
 from langchain_core.language_models import FakeListChatModel
 from langchain_core.messages import HumanMessage
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import tool
 
-from llm_client.agent.tool_calling_adapter import ToolCallingAdapter, get_tool_calling_adapter
+from llm_client.agent.tool_calling_adapter import get_tool_calling_adapter
 from llm_client.agent.tool_calling_mode import ToolCallingMode
 
 

@@ -1,7 +1,6 @@
 """Unit tests for FactsExtractor (ADR-011 Phase 3)."""
 
 import json
-import uuid
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest

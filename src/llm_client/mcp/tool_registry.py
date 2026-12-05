@@ -104,7 +104,7 @@ async def web_search_handler(query: str, max_results: int = 5) -> list:
     # Validate max_results parameter
     try:
         validated_args = WebSearchArgs(query=query, max_results=max_results)
-        return await web_search.ainvoke(validated_args)
+        return await web_search.ainvoke(validated_args.model_dump())
     except Exception as e:
         logger.error(f"web_search validation error: {e}")
         raise

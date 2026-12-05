@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-from pydantic import ValidationError, SecretStr
+from pydantic import SecretStr
 
 from llm_client.config import Settings
 from llm_client.rag.retrieval.vector_store_factory import (

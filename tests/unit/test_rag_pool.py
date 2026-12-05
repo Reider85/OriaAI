@@ -40,7 +40,7 @@ def test_resolve_pool_returns_none_without_singleton():
 
 def test_resolve_pool_uses_shared_singleton():
     marker = MagicMock()
-    marker.is_closed.return_value = False
+    marker.is_closing.return_value = False
     pool_mod._pool = marker
     settings = _settings()
     assert pool_mod.resolve_pool(settings) is marker
@@ -50,7 +50,7 @@ def test_resolve_pool_uses_shared_singleton():
 async def test_get_shared_pool_creates_and_reuses():
     settings = _settings()
     fake_pool = MagicMock()
-    fake_pool.is_closed.return_value = False
+    fake_pool.is_closing.return_value = False
 
     with patch("asyncpg.create_pool", new=AsyncMock(return_value=fake_pool)) as create:
         p1 = await pool_mod.get_shared_pool(settings)
@@ -64,7 +64,7 @@ async def test_get_shared_pool_creates_and_reuses():
 @pytest.mark.asyncio
 async def test_close_shared_pool():
     fake_pool = MagicMock()
-    fake_pool.is_closed.return_value = False
+    fake_pool.is_closing.return_value = False
     fake_pool.close = AsyncMock()
     pool_mod._pool = fake_pool
 

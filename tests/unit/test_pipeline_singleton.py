@@ -5,8 +5,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from llm_client.config import Settings
-from llm_client.rag.config import RetrieverConfig
 from llm_client.rag import pipeline_singleton
+from llm_client.rag.config import RetrieverConfig
 from llm_client.rag.pipeline_singleton import (
     _override_cache,
     _pipeline_cache_key,
@@ -17,7 +17,6 @@ from llm_client.rag.pipeline_singleton import (
     reset_rag_request_overrides,
     set_rag_request_overrides,
 )
-from llm_client.rag.pipeline import RagPipeline
 
 
 @pytest.fixture
@@ -57,6 +56,14 @@ def override_cache_reset():
     yield
     _override_cache.clear()
     _override_cache.update(original_cache)
+
+
+@pytest.fixture(autouse=True)
+def _reset_shared_pipeline():
+    """Ensure each test starts and ends with no shared pipeline."""
+    close_shared_pipeline()
+    yield
+    close_shared_pipeline()
 
 
 class TestPipelineCacheKey:
@@ -118,11 +125,15 @@ class TestGetPipelineForRequest:
     @pytest.mark.asyncio
     async def test_no_override_with_singleton(self, mock_settings, override_cache_reset):
         """Test no overrides returns singleton when it exists."""
-        # Create singleton first, mocking the database pool
-        with patch("llm_client.rag.pool.get_shared_pool") as mock_pool:
-            mock_pool.return_value = MagicMock()
-            singleton = await get_shared_pipeline(mock_settings)
-            assert singleton is not None
+        # Create singleton first, mocking the database pool and pipeline class
+        with (
+            patch("llm_client.rag.pool.get_shared_pool", return_value=MagicMock()),
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            singleton = MagicMock()
+            mock_pipeline_class.from_settings.return_value = singleton
+            created = await get_shared_pipeline(mock_settings)
+            assert created is singleton
 
         # Now test no overrides case
         with patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build:
@@ -138,41 +149,43 @@ class TestGetPipelineForRequest:
         # Clear singleton
         close_shared_pipeline()
 
-        with patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build:
-            with patch(
-                "llm_client.rag.pipeline_singleton._create_fallback_pipeline"
-            ) as mock_fallback:
-                fallback = mock_fallback.return_value
-                pipeline = await get_pipeline_for_request(mock_settings, None)
+        with (
+            patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build,
+            patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry,
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_registry.return_value = MagicMock()
+            mock_pipeline = MagicMock()
+            mock_pipeline_class.return_value = mock_pipeline
+            pipeline = await get_pipeline_for_request(mock_settings, None)
 
-                # Should fallback to minimal pipeline
-                assert pipeline is fallback
-                mock_build.assert_not_called()
+            # No singleton and no overrides → build a fresh pipeline
+            assert pipeline is mock_pipeline
+            mock_build.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_override_cache_miss(self, mock_settings, mock_pg_pool, override_cache_reset):
         """Test first override request builds and caches."""
         request_settings = {"retrieval_strategy": "vector", "reranker": "bge", "top_k": 10}
 
-        with patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build:
-            mock_retriever = MagicMock()
-            mock_build.return_value = mock_retriever
+        with (
+            patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build,
+            patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry,
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_build.return_value = MagicMock()
+            mock_registry.return_value = MagicMock()
+            mock_pipeline = MagicMock()
+            mock_pipeline_class.return_value = mock_pipeline
 
-            with patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry:
-                mock_registry.return_value = MagicMock()
+            pipeline = await get_pipeline_for_request(
+                mock_settings, request_settings, mock_pg_pool
+            )
 
-                with patch("llm_client.rag.pipeline_singleton.RagPipeline") as mock_pipeline_class:
-                    mock_pipeline = MagicMock()
-                    mock_pipeline_class.return_value = mock_pipeline
-
-                pipeline = await get_pipeline_for_request(
-                    mock_settings, request_settings, mock_pg_pool
-                )
-
-                # Should build new pipeline
-                assert pipeline is mock_pipeline
-                mock_build.assert_called_once()
-                assert len(_override_cache) == 1
+            # Should build new pipeline
+            assert pipeline is mock_pipeline
+            mock_build.assert_called_once()
+            assert len(_override_cache) == 1
 
     @pytest.mark.asyncio
     async def test_override_cache_hit(self, mock_settings, mock_pg_pool, override_cache_reset):
@@ -180,28 +193,27 @@ class TestGetPipelineForRequest:
         request_settings = {"retrieval_strategy": "vector", "reranker": "bge", "top_k": 10}
 
         # Build and cache first
-        with patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build:
-            mock_retriever = MagicMock()
-            mock_build.return_value = mock_retriever
+        with (
+            patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build,
+            patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry,
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_build.return_value = MagicMock()
+            mock_registry.return_value = MagicMock()
+            mock_pipeline = MagicMock()
+            mock_pipeline_class.return_value = mock_pipeline
 
-            with patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry:
-                mock_registry.return_value = MagicMock()
+            await get_pipeline_for_request(mock_settings, request_settings, mock_pg_pool)
 
-                with patch("llm_client.rag.pipeline_singleton.RagPipeline") as mock_pipeline_class:
-                    mock_pipeline = MagicMock()
-                    mock_pipeline_class.return_value = mock_pipeline
+            # Second call should hit cache
+            pipeline = await get_pipeline_for_request(
+                mock_settings, request_settings, mock_pg_pool
+            )
 
-                await get_pipeline_for_request(mock_settings, request_settings, mock_pg_pool)
-
-                # Second call should hit cache
-                pipeline = await get_pipeline_for_request(
-                    mock_settings, request_settings, mock_pg_pool
-                )
-
-                assert pipeline is mock_pipeline
-                # build should only be called once (first call)
-                assert mock_build.call_count == 1
-                assert len(_override_cache) == 1
+            assert pipeline is mock_pipeline
+            # build should only be called once (first call)
+            assert mock_build.call_count == 1
+            assert len(_override_cache) == 1
 
     @pytest.mark.asyncio
     async def test_different_override_key(self, mock_settings, mock_pg_pool, override_cache_reset):
@@ -209,38 +221,43 @@ class TestGetPipelineForRequest:
         request_settings1 = {"retrieval_strategy": "vector", "reranker": "bge", "top_k": 10}
         request_settings2 = {"retrieval_strategy": "hybrid", "reranker": "cohere", "top_k": 5}
 
-        with patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build:
-            mock_retriever = MagicMock()
-            mock_build.return_value = mock_retriever
+        with (
+            patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build,
+            patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry,
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_build.return_value = MagicMock()
+            mock_registry.return_value = MagicMock()
+            mock_pipeline1 = MagicMock()
+            mock_pipeline2 = MagicMock()
+            mock_pipeline_class.side_effect = [mock_pipeline1, mock_pipeline2]
 
-            with patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry:
-                mock_registry.return_value = MagicMock()
+            # First call
+            pipeline1 = await get_pipeline_for_request(
+                mock_settings, request_settings1, mock_pg_pool
+            )
+            # Second call with different overrides
+            pipeline2 = await get_pipeline_for_request(
+                mock_settings, request_settings2, mock_pg_pool
+            )
 
-                with patch("llm_client.rag.pipeline_singleton.RagPipeline") as mock_pipeline_class:
-                    mock_pipeline1 = MagicMock()
-                    mock_pipeline2 = MagicMock()
-                    mock_pipeline_class.side_effect = [mock_pipeline1, mock_pipeline2]
-
-                # First call
-                pipeline1 = await get_pipeline_for_request(
-                    mock_settings, request_settings1, mock_pg_pool
-                )
-                # Second call with different overrides
-                pipeline2 = await get_pipeline_for_request(
-                    mock_settings, request_settings2, mock_pg_pool
-                )
-
-                assert pipeline1 is mock_pipeline1
-                assert pipeline2 is mock_pipeline2
-                # Should build twice for different keys
-                assert mock_build.call_count == 2
-                assert len(_override_cache) == 2
+            assert pipeline1 is mock_pipeline1
+            assert pipeline2 is mock_pipeline2
+            # Should build twice for different keys
+            assert mock_build.call_count == 2
+            assert len(_override_cache) == 2
 
     @pytest.mark.asyncio
     async def test_override_fallback_to_singleton(self, mock_settings, override_cache_reset):
         """Test override failure falls back to singleton if available."""
         # Create singleton first
-        singleton = await get_shared_pipeline(mock_settings)
+        with (
+            patch("llm_client.rag.pool.get_shared_pool", return_value=MagicMock()),
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            singleton = MagicMock()
+            mock_pipeline_class.from_settings.return_value = singleton
+            await get_shared_pipeline(mock_settings)
 
         request_settings = {"retrieval_strategy": "vector", "reranker": "bge", "top_k": 10}
 
@@ -285,11 +302,11 @@ class TestGetPipelineForRequest:
             with patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry:
                 mock_registry.return_value = MagicMock()
 
-                with patch("llm_client.rag.pipeline_singleton.RagPipeline") as mock_pipeline_class:
+                with patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class:
                     mock_pipeline = MagicMock()
                     mock_pipeline_class.return_value = mock_pipeline
 
-                with patch("llm_client.rag.pipeline_singleton.resolve_pool") as mock_resolve:
+                with patch("llm_client.rag.pool.resolve_pool") as mock_resolve:
                     mock_pool = MagicMock()
                     mock_resolve.return_value = mock_pool
 
@@ -351,7 +368,8 @@ class TestCloseSharedPipeline:
 
         ps_module._pipeline = "mock_pipeline"
         ps_module._pipeline_settings = "mock_settings"
-        ps_module._override_cache = {"key": "mock_pipeline"}
+        ps_module._override_cache.clear()
+        ps_module._override_cache["key"] = "mock_pipeline"
 
         close_shared_pipeline()
 
@@ -373,18 +391,28 @@ class TestIntegrationWithExistingSingleton:
     async def test_singleton_creation_unaffected(self, mock_settings, override_cache_reset):
         """Test existing singleton creation still works."""
         # Create singleton
-        pipeline1 = await get_shared_pipeline(mock_settings)
-        assert pipeline1 is not None
+        with (
+            patch("llm_client.rag.pool.get_shared_pool", return_value=MagicMock()),
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_pipeline_class.from_settings.return_value = MagicMock()
+            pipeline1 = await get_shared_pipeline(mock_settings)
+            assert pipeline1 is not None
 
-        # Create again, should return same
-        pipeline2 = await get_shared_pipeline(mock_settings)
-        assert pipeline1 is pipeline2
+            # Create again, should return same
+            pipeline2 = await get_shared_pipeline(mock_settings)
+            assert pipeline1 is pipeline2
 
     @pytest.mark.asyncio
     async def test_cache_key_matches_env_config(self, mock_settings, override_cache_reset):
         """Test that env config cache key matches singleton key."""
         # Create singleton with env config
-        await get_shared_pipeline(mock_settings)
+        with (
+            patch("llm_client.rag.pool.get_shared_pool", return_value=MagicMock()),
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_pipeline_class.from_settings.return_value = MagicMock()
+            await get_shared_pipeline(mock_settings)
 
         # Get env config
         env_config = RetrieverConfig.from_env()
@@ -406,23 +434,22 @@ class TestErrorHandling:
     @pytest.mark.asyncio
     async def test_empty_request_settings(self, mock_settings, override_cache_reset):
         """Test empty request_settings treated as None."""
-        with patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build:
-            mock_retriever = MagicMock()
-            mock_build.return_value = mock_retriever
+        with (
+            patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build,
+            patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry,
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_build.return_value = MagicMock()
+            mock_registry.return_value = MagicMock()
+            mock_pipeline = MagicMock()
+            mock_pipeline_class.return_value = mock_pipeline
 
-            with patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry:
-                mock_registry.return_value = MagicMock()
+            # Empty dict should be treated as None (no overrides)
+            pipeline = await get_pipeline_for_request(mock_settings, {})
 
-                with patch("llm_client.rag.pipeline_singleton.RagPipeline") as mock_pipeline_class:
-                    mock_pipeline = MagicMock()
-                    mock_pipeline_class.return_value = mock_pipeline
-
-                # Empty dict should be treated as None (no overrides)
-                pipeline = await get_pipeline_for_request(mock_settings, {})
-
-                # Should hit singleton path if singleton exists, else build
-                # In this case, no singleton, so builds
-                assert pipeline is mock_pipeline
+            # Should hit singleton path if singleton exists, else build
+            # In this case, no singleton, so builds
+            assert pipeline is mock_pipeline
 
     @pytest.mark.asyncio
     async def test_invalid_override_values(self, mock_settings, override_cache_reset):
@@ -433,19 +460,18 @@ class TestErrorHandling:
             "top_k": "not_a_number",  # Should be filtered
         }
 
-        with patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build:
-            mock_retriever = MagicMock()
-            mock_build.return_value = mock_retriever
+        with (
+            patch("llm_client.rag.pipeline_singleton._build_retriever") as mock_build,
+            patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry,
+            patch("llm_client.rag.pipeline.RagPipeline") as mock_pipeline_class,
+        ):
+            mock_build.return_value = MagicMock()
+            mock_registry.return_value = MagicMock()
+            mock_pipeline = MagicMock()
+            mock_pipeline_class.return_value = mock_pipeline
 
-            with patch("llm_client.rag.pipeline_singleton._get_fallback_registry") as mock_registry:
-                mock_registry.return_value = MagicMock()
+            pipeline = await get_pipeline_for_request(mock_settings, request_settings)
 
-                with patch("llm_client.rag.pipeline_singleton.RagPipeline") as mock_pipeline_class:
-                    mock_pipeline = MagicMock()
-                    mock_pipeline_class.return_value = mock_pipeline
-
-                pipeline = await get_pipeline_for_request(mock_settings, request_settings)
-
-                # Should build pipeline with filtered config
-                assert pipeline is mock_pipeline
-                assert len(_override_cache) == 1
+            # Should build pipeline with filtered config
+            assert pipeline is mock_pipeline
+            assert len(_override_cache) == 1

@@ -73,10 +73,12 @@ class TestSqlalchemyAsyncExtra:
 
 class TestComposeAgentService:
     def test_agent_install_is_retryable_and_cached(self):
-        """A cold install downloads ~800MB; retries/cache keep startup survivable."""
+        """A cold install downloads ~800MB; retries keep startup survivable."""
+        dockerfile = (ROOT / "Dockerfile.agent").read_text(encoding="utf-8")
+        assert "pip install" in dockerfile
+        assert "--retries" in dockerfile
+        assert "--timeout" in dockerfile
+
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         service = compose.split("agent-service:", 1)[1]
-        install = service.split("command:", 1)[1].split("healthcheck:", 1)[0]
-        assert "pip install" in install
-        assert "--retries" in install
-        assert "agent-pip-cache:/root/.cache/pip" in service
+        assert "dockerfile: Dockerfile.agent" in service

@@ -59,7 +59,7 @@ async def index_document_with_hybrid(
         try:
             await facts_extractor.extract_from_document(document)
             logger.info("Facts extraction succeeded for document %s", document.id)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.warning(
                 "Facts extraction failed for document %s: %s",
                 document.id,

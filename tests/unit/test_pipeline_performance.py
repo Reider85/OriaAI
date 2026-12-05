@@ -9,11 +9,11 @@ from unittest.mock import patch
 
 import pytest
 
-from src.llm_client.rag.pipeline_singleton import (
-    get_pipeline_for_request,
-    close_shared_pipeline,
-)
 from src.llm_client.config import Settings
+from src.llm_client.rag.pipeline_singleton import (
+    close_shared_pipeline,
+    get_pipeline_for_request,
+)
 
 
 @pytest.fixture
@@ -88,7 +88,7 @@ async def test_cache_key_generation(settings):
     # Verify different configs generate different keys
     assert key1 != key2
 
-    print(f"✓ Cache keys generated correctly:")
+    print("✓ Cache keys generated correctly:")
     print(f"  - vector+bge+10: {key1}")
     print(f"  - hybrid+cohere+5: {key2}")
     print(f"  - Same configs same keys: {key1 == key3}")
@@ -100,18 +100,18 @@ async def test_contextvar_functionality():
     """Test contextvar functionality works correctly."""
 
     from src.llm_client.rag.pipeline_singleton import (
-        set_rag_request_overrides,
         get_rag_request_overrides,
         reset_rag_request_overrides,
+        set_rag_request_overrides,
     )
 
     # Test setting and getting
-    set_rag_request_overrides({"retrieval_strategy": "vector", "reranker": "bge"})
+    token = set_rag_request_overrides({"retrieval_strategy": "vector", "reranker": "bge"})
     overrides = get_rag_request_overrides()
     assert overrides == {"retrieval_strategy": "vector", "reranker": "bge"}
 
     # Test reset
-    reset_rag_request_overrides(None)
+    reset_rag_request_overrides(token)
     final_overrides = get_rag_request_overrides()
     assert final_overrides is None
 
@@ -138,7 +138,7 @@ async def test_tiered_lookup_logic(settings):
                 pipeline = await get_pipeline_for_request(settings, None)
                 assert pipeline is not None
                 print("✓ Tier 1: No overrides + fallback pipeline works")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"✗ Tier 1 test failed: {e}")
 
     # Test 2: Override with fallback should not crash
@@ -155,7 +155,7 @@ async def test_tiered_lookup_logic(settings):
                 pipeline = await get_pipeline_for_request(settings, override)
                 assert pipeline is not None
                 print("✓ Tier 2: Override + fallback pipeline works")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         print(f"✗ Tier 2 test failed: {e}")
 
 
@@ -178,15 +178,15 @@ async def test_performance_benchmark(settings):
             # Time multiple requests
             start_time = time.time()
 
-            for i in range(5):
-                pipeline = await get_pipeline_for_request(settings, None)
+            for _ in range(5):
+                _pipeline = await get_pipeline_for_request(settings, None)
 
             end_time = time.time()
 
             total_time = end_time - start_time
             avg_time = total_time / 5
 
-            print(f"✓ Performance benchmark:")
+            print("✓ Performance benchmark:")
             print(f"  - 5 requests took {total_time:.3f}s total")
             print(f"  - Average time per request: {avg_time:.3f}s")
             print(f"  - Should be < 0.1s per request for good performance: {avg_time < 0.1}")

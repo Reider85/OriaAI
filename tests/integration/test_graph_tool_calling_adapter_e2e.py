@@ -4,17 +4,17 @@ Tests the complete integration flow from service.py through build_agent_graph
 to ensure tool calling modes work correctly in real scenarios.
 """
 
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4
 from typing import Any
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langchain_core.language_models import BaseChatModel, FakeListChatModel
+import pytest
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage
 
-from llm_client.agent.graph import build_agent_graph, AgentState
-from llm_client.agent.tool_calling_adapter import ToolCallingMode
+from llm_client.agent.graph import build_agent_graph
 from llm_client.agent.service import should_route_via_router
+from llm_client.agent.tool_calling_adapter import ToolCallingMode
 from llm_client.config import Settings
 
 
@@ -165,7 +165,7 @@ class TestGraphToolCallingAdapterE2E:
         )
         
         # Create test state
-        state = {
+        _state = {
             "messages": [HumanMessage(content="Search for information about AI")],
             "user_id": "test_user",
             "session_id": str(uuid4()),
@@ -190,7 +190,7 @@ class TestGraphToolCallingAdapterE2E:
         )
         
         # Create test state
-        state = {
+        _state = {
             "messages": [HumanMessage(content="Search for information about AI")],
             "user_id": "test_user",
             "session_id": str(uuid4()),
@@ -211,7 +211,7 @@ class TestGraphToolCallingAdapterE2E:
         )
         
         # Create test state
-        state = {
+        _state = {
             "messages": [HumanMessage(content="Search for information about AI")],
             "user_id": "test_user",
             "session_id": str(uuid4()),

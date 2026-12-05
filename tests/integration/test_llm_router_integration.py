@@ -1,12 +1,11 @@
 """Integration tests for LLMRouter (C-2 ADR-015)."""
 
 import asyncio
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
+from llm_client.agent.model_cost_table import ModelCost, ModelCostTable
 from llm_client.agent.router import LLMRouter, RoutingPolicy, get_llm_router
-from llm_client.agent.model_cost_table import ModelCostTable, ModelCost
-from llm_client.observability.llm_metrics import update_error_rate, update_budget_usage
+from llm_client.observability.llm_metrics import update_error_rate
 
 
 class TestLLMRouterIntegration:
@@ -61,6 +60,7 @@ class TestLLMRouterIntegration:
 
             # Test creating LLM (this is where factory gets called)
             llm = asyncio.run(router.create_llm(decision))
+            assert llm is not None
             mock_factory.create.assert_called_once_with(
                 provider="openai",
                 model="gpt-4o-mini",

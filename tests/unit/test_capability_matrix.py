@@ -11,7 +11,6 @@ from pydantic import ValidationError
 
 from llm_client.agent.capability_matrix import (
     ModelCapabilities,
-    ModelCapabilityMatrix,
     get_capability_matrix,
 )
 

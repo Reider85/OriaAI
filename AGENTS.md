@@ -162,7 +162,7 @@ pytest tests/unit -m eval --cov=src/llm_client/rag/eval --cov-report=term-missin
 - **spaCy model** required for PII detection: `python -m spacy download en_core_web_md`
 - **Execution policy:** If `Activate.ps1` is blocked: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 - **Redis port 6379:** May be in use by other projects. Host access is on 6380; compose network uses 6379.
-- **MinIO images:** Use `quay.io/minio/...` (Docker Hub minio repos removed 2026-09).
+- **MinIO images:** Use `bitnamilegacy/minio` (Docker Hub minio repos removed 2026-09; quay.io/minio now returns 401). The Bitnami image bundles `mc` at `/opt/bitnami/minio-client/bin/mc`, default data dir `/bitnami/minio/data`.
 - **Config validation:** `Settings` (pydantic-settings) validates fail-fast at startup. Missing keys cause immediate error.
 
 ## CI Workflows

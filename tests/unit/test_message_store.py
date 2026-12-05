@@ -1,21 +1,19 @@
 """Unit tests for message_store module."""
 
-import asyncio
 import uuid
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from pydantic import ValidationError
 
-from llm_client.security.pii_detector import PIIDetectionResult, PIIEntity
 from llm_client.agent.message_store import (
     MessageContent,
     ToolMessageContent,
-    map_string_id,
+    detection_to_columns,
     ensure_chat_parents,
     insert_message,
-    detection_to_columns,
+    map_string_id,
 )
+from llm_client.security.pii_detector import PIIDetectionResult, PIIEntity
 
 
 class TestMessageModels:
@@ -65,7 +63,7 @@ class TestMapStringId:
         assert uuid1 == uuid2
         # UUID is deterministic but not fixed value - just verify it's valid UUID
         assert isinstance(uuid1, uuid.UUID)
-        assert str(uuid1) == str(uuid1)  # Just verify string conversion works
+        assert str(uuid1) == str(uuid2)  # Just verify string conversion works
 
 
 class TestDetectionToColumns:
@@ -127,21 +125,14 @@ class TestEnsureChatParents:
     @pytest.mark.asyncio
     async def test_ensure_parents(self):
         """Test ensuring users and sessions exist."""
-        mock_pool = AsyncMock()
+        mock_pool = MagicMock()
         mock_conn = AsyncMock()
-        mock_pool.acquire.return_value.__aenter__.return_value = mock_conn
-
-        # Mock existing users/sessions (ON CONFLICT DO NOTHING/UPDATE)
-        async def mock_execute(query, *args):
-            return None
-
-        mock_conn.execute = mock_execute
 
         # Mock the async context manager
         mock_acquire = AsyncMock()
         mock_acquire.__aenter__.return_value = mock_conn
         mock_acquire.__aexit__.return_value = None
-        mock_pool.acquire.return_value = mock_acquire
+        mock_pool.acquire = MagicMock(return_value=mock_acquire)
 
         user_uuid, session_uuid = await ensure_chat_parents(
             pool=mock_pool,
@@ -161,14 +152,15 @@ class TestEnsureChatParents:
         # Check user insert
         user_call = mock_conn.execute.call_args_list[0]
         assert "INSERT INTO users" in user_call[0][0]
-        assert str(user_uuid) in user_call[0][1]
+        assert user_call[0][1] == user_uuid
 
         # Check session insert
         session_call = mock_conn.execute.call_args_list[1]
         assert "INSERT INTO sessions" in session_call[0][0]
-        assert str(session_uuid) in session_call[0][1]
-        assert "openai" in session_call[0][3]
-        assert "gpt-4" in session_call[0][4]
+        assert session_call[0][1] == session_uuid
+        assert session_call[0][2] == user_uuid
+        assert session_call[0][3] == "openai"
+        assert session_call[0][4] == "gpt-4"
 
 
 class TestInsertMessage:
@@ -177,19 +169,14 @@ class TestInsertMessage:
     @pytest.mark.asyncio
     async def test_insert_user_message(self):
         """Test inserting user message with PII."""
-        mock_pool = AsyncMock()
+        mock_pool = MagicMock()
         mock_conn = AsyncMock()
-
-        async def mock_execute(query, *args):
-            return None
-
-        mock_conn.execute = mock_execute
 
         # Mock the async context manager
         mock_acquire = AsyncMock()
         mock_acquire.__aenter__.return_value = mock_conn
         mock_acquire.__aexit__.return_value = None
-        mock_pool.acquire.return_value = mock_acquire
+        mock_pool.acquire = MagicMock(return_value=mock_acquire)
 
         message_uuid = uuid.uuid4()
         session_uuid = uuid.uuid4()
@@ -211,25 +198,20 @@ class TestInsertMessage:
         assert "INSERT INTO messages" in call[0][0]
         assert call[0][1] == message_uuid  # message_id
         assert call[0][2] == session_uuid  # session_id
-        assert call[0][3] == {"text": "Hello world"}  # content
-        assert call[0][8] == [{"type": "PERSON", "start": 0, "end": 4}]  # pii_entities
+        assert call[0][4] == {"text": "Hello world"}  # content
+        assert call[0][9] == [{"type": "PERSON", "start": 0, "end": 4}]  # pii_entities
 
     @pytest.mark.asyncio
     async def test_insert_assistant_message(self):
         """Test inserting assistant message without PII."""
-        mock_pool = AsyncMock()
+        mock_pool = MagicMock()
         mock_conn = AsyncMock()
-
-        async def mock_execute(query, *args):
-            return None
-
-        mock_conn.execute = mock_execute
 
         # Mock the async context manager
         mock_acquire = AsyncMock()
         mock_acquire.__aenter__.return_value = mock_conn
         mock_acquire.__aexit__.return_value = None
-        mock_pool.acquire.return_value = mock_acquire
+        mock_pool.acquire = MagicMock(return_value=mock_acquire)
 
         message_uuid = uuid.uuid4()
         session_uuid = uuid.uuid4()
@@ -253,29 +235,24 @@ class TestInsertMessage:
 
         assert call[0][1] == message_uuid  # message_id
         assert call[0][2] == session_uuid  # session_id
-        assert call[0][3] == {"text": "Hello there!"}  # content
-        assert call[0][4] == 10  # tokens_in
-        assert call[0][5] == 15  # tokens_out
-        assert call[0][6] == 0.001  # cost_usd
-        assert call[0][7] is None  # pii_score
-        assert call[0][8] is None  # pii_entities
+        assert call[0][4] == {"text": "Hello there!"}  # content
+        assert call[0][5] == 10  # tokens_in
+        assert call[0][6] == 15  # tokens_out
+        assert call[0][7] == 0.001  # cost_usd
+        assert call[0][8] is None  # pii_score
+        assert call[0][9] is None  # pii_entities
 
     @pytest.mark.asyncio
     async def test_insert_tool_message(self):
         """Test inserting tool message."""
-        mock_pool = AsyncMock()
+        mock_pool = MagicMock()
         mock_conn = AsyncMock()
-
-        async def mock_execute(query, *args):
-            return None
-
-        mock_conn.execute = mock_execute
 
         # Mock the async context manager
         mock_acquire = AsyncMock()
         mock_acquire.__aenter__.return_value = mock_conn
         mock_acquire.__aexit__.return_value = None
-        mock_pool.acquire.return_value = mock_acquire
+        mock_pool.acquire = MagicMock(return_value=mock_acquire)
 
         message_uuid = uuid.uuid4()
         session_uuid = uuid.uuid4()
@@ -294,7 +271,7 @@ class TestInsertMessage:
 
         assert call[0][1] == message_uuid  # message_id
         assert call[0][2] == session_uuid  # session_id
-        assert call[0][3] == {
+        assert call[0][4] == {
             "tool_call_id": "call123",
             "tool_name": "test_tool",
             "text": "Tool result",
@@ -315,18 +292,8 @@ class TestInsertMessage:
     @pytest.mark.asyncio
     async def test_pool_exception_logged(self, caplog):
         """Test that pool exceptions are logged but don't raise."""
-        mock_pool = AsyncMock()
-        mock_pool.acquire.side_effect = Exception("Connection failed")
-
-        async def mock_execute(query, *args):
-            return None
-
-        # Mock the async context manager for normal case
-        mock_acquire = AsyncMock()
-        mock_acquire.__aenter__.return_value = AsyncMock()
-        mock_acquire.__aenter__.return_value.execute = mock_execute
-        mock_acquire.__aexit__.return_value = None
-        mock_pool.acquire.return_value = mock_acquire
+        mock_pool = MagicMock()
+        mock_pool.acquire = MagicMock(side_effect=Exception("Connection failed"))
 
         with caplog.at_level(level=50):  # CRITICAL
             await insert_message(

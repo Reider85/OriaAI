@@ -285,13 +285,18 @@ async def _rag_retriever_node(
     messages = state.get("messages") or []
     last_user_msg = None
     for m in reversed(messages):
-        if getattr(m, "type", "") == "human" or getattr(m, "role", "") == "user":
+        msg_type = m.get("type") if isinstance(m, dict) else getattr(m, "type", None)
+        msg_role = m.get("role") if isinstance(m, dict) else getattr(m, "role", None)
+        if msg_type == "human" or msg_role == "user":
             last_user_msg = m
             break
     if last_user_msg is None:
         return {"retrieved_docs": []}
 
-    query = last_user_msg.content if hasattr(last_user_msg, "content") else str(last_user_msg)
+    if isinstance(last_user_msg, dict):
+        query = str(last_user_msg.get("content", ""))
+    else:
+        query = last_user_msg.content if hasattr(last_user_msg, "content") else str(last_user_msg)
     effective_top_k = top_k if top_k is not None else state.get("rag_top_k")
 
     # Bind variables to avoid late capture

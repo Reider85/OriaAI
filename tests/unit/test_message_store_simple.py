@@ -1,18 +1,14 @@
 """Unit tests for message_store module (simplified)."""
 
 import uuid
-from unittest.mock import AsyncMock, MagicMock
 
-import pytest
-from pydantic import ValidationError
-
-from llm_client.security.pii_detector import PIIDetectionResult, PIIEntity
 from llm_client.agent.message_store import (
     MessageContent,
     ToolMessageContent,
-    map_string_id,
     detection_to_columns,
+    map_string_id,
 )
+from llm_client.security.pii_detector import PIIDetectionResult, PIIEntity
 
 
 class TestMessageModels:
@@ -62,7 +58,7 @@ class TestMapStringId:
         assert uuid1 == uuid2
         # Verify it's a valid UUID
         assert isinstance(uuid1, uuid.UUID)
-        assert str(uuid1) == str(uuid1)  # Just verify string conversion works
+        assert str(uuid1) == str(uuid2)  # Just verify string conversion works
 
 
 class TestDetectionToColumns:

@@ -69,7 +69,7 @@ def test_settings_allows_staging_forensic_off():
 
 
 def test_settings_allows_prod_forensic_on():
-    Settings(environment="prod", forensic_stream_enabled=True)
+    Settings(environment="prod", forensic_stream_enabled=True, admin_token="test-admin-token")
 
 
 def test_settings_rejects_bad_sink():

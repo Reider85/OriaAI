@@ -184,7 +184,7 @@ class TestCompareTimestamps:
     def test_naive_timestamp_is_treated_as_utc(self):
         # Deliberately naive: LangGraph should never emit one, but a
         # misconfigured writer must not make the state unrecoverable.
-        base = datetime(2026, 9, 27, 12, 0)  # noqa: DTZ001
+        base = datetime(2026, 9, 27, 12, 0)
         naive = {**make_checkpoint(), "ts": base.isoformat()}
         aware = {**make_checkpoint(), "ts": base.replace(tzinfo=UTC).isoformat()}
         assert _compare_timestamps(naive, aware) == 0

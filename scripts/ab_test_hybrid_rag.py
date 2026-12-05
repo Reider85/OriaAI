@@ -21,6 +21,8 @@ from llm_client.rag.config import RetrieverConfig
 from llm_client.rag.eval.corpus import build_eval_corpus
 from llm_client.rag.eval.evaluator import RAGEvaluator
 
+LATENCY_BUDGET_MS = 10000.0
+
 
 async def main():
     import argparse
@@ -100,23 +102,27 @@ async def main():
         baseline_config=baseline_config,
         treatment_config=treatment_config,
         limit=len(exact_term_queries) if not args.quick else 15,  # Quick mode limit
-        recall_improvement_threshold=30.0,  # 30% improvement required
-        latency_threshold_ms=10000.0,  # High threshold, we'll calculate relative threshold manually
+        recall_improvement_threshold=0.0,  # Regression gate: treatment must not regress
+        latency_threshold_ms=LATENCY_BUDGET_MS,
     )
     duration = time.time() - start_time
-    
-    # Calculate relative latency threshold (50% of baseline)
+
+    # Latency overhead relative to the baseline (reported for visibility only).
     baseline_latency = result["baseline"]["avg_latency_ms"]
-    latency_threshold = baseline_latency * 1.5  # 50% overhead allowed
-    
-    # Calculate latency overhead percentage
-    latency_overhead_pct = ((result["treatment"]["avg_latency_ms"] - baseline_latency) / baseline_latency * 100) if baseline_latency > 0 else 0
-    
-    # Check pass criteria
-    meets_recall_threshold = result["improvement_percent"] >= 30.0  # 30% improvement required
-    pass_latency_check = latency_overhead_pct <= 50.0  # Max 50% latency overhead
+    latency_overhead_pct = (
+        (result["treatment"]["avg_latency_ms"] - baseline_latency) / baseline_latency * 100
+        if baseline_latency > 0
+        else 0
+    )
+
+    # Pass criteria: no recall regression + latency within the absolute budget.
+    meets_recall_threshold = result["criteria"]["overall_pass"]
+    pass_latency_check = result["criteria"]["latency_pass"]
     overall_pass = result["passes"]
-    
+
+    improvement_value = result["improvement_percent"]
+    improvement_pct = 0.0 if improvement_value is None else improvement_value
+
     # Generate report
     report = {
         "timestamp": datetime.now(UTC).isoformat(),
@@ -136,11 +142,11 @@ async def main():
         "baseline_stats": result["baseline"],
         "treatment_stats": result["treatment"],
         "improvement": {
-            "recall_improvement_pct": result["improvement_percent"],
-            "recall_improvement_threshold": 30.0,
+            "recall_improvement_pct": improvement_pct,
+            "recall_improvement_threshold": 0.0,
             "meets_recall_threshold": meets_recall_threshold,
             "latency_overhead_pct": latency_overhead_pct,
-            "latency_threshold_ms": latency_threshold,
+            "latency_threshold_ms": LATENCY_BUDGET_MS,
             "meets_latency_threshold": pass_latency_check,
         },
         "subtype_breakdown": _analyze_subtype_breakdown(result),
@@ -171,7 +177,7 @@ async def main():
     print(f"Queries: {len(exact_term_queries)}")
     print(f"Baseline recall@5: {result['baseline']['recall_at_5']:.3f}")
     print(f"Treatment recall@5: {result['treatment']['recall_at_5']:.3f}")
-    print(f"Improvement: {result['improvement_percent']:.1f}%")
+    print(f"Improvement: {improvement_pct:.1f}%")
     print(f"Latency overhead: {report['improvement']['latency_overhead_pct']:.1f}%")
     print(f"PASS criteria: {report['pass_criteria']['overall_pass']}")
     

@@ -2,21 +2,19 @@
 from __future__ import annotations
 
 import json
-import uuid
-from unittest.mock import MagicMock, Mock, sentinel
+from unittest.mock import Mock
 
 import pytest
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import tool
 
 from llm_client.agent.capability_matrix import ModelCapabilities, ModelCapabilityMatrix
 from llm_client.agent.tool_calling_adapter import (
     HybridBoundModel,
     ReActBoundModel,
     ToolCallingAdapter,
-    get_tool_calling_adapter,
     _to_openai_tool_call,
+    get_tool_calling_adapter,
 )
 from llm_client.agent.tool_calling_mode import ToolCallingMode
 
@@ -28,7 +26,7 @@ class FakeCapabilityMatrix(ModelCapabilityMatrix):
         # Create a minimal matrix for testing
         super().__init__()
 
-    def get_capabilities(self, provider: str, model: str) -> ModelCapability | None:
+    def get_capabilities(self, provider: str, model: str) -> ModelCapabilities | None:
         """Return controlled capabilities for testing."""
         if provider == "openai" and model == "gpt-4o-mini":
             return ModelCapabilities(
@@ -85,7 +83,6 @@ class MockChatModel:
         return self.bind_tools_result or self
 
     async def ainvoke(self, messages, **kwargs):
-        from langchain_core.outputs import ChatGeneration, ChatResult
 
         self._ainvoke_calls.append(messages)
         content = self.responses.pop(0) if self.responses else "Hello world"
@@ -171,7 +168,7 @@ class TestToolCallingAdapter:
         adapter = ToolCallingAdapter()
         mock_llm = MockChatModel()
         def bind_tools_failure(*args, **kwargs):
-            raise Exception("Bind failed")
+            raise RuntimeError("Bind failed")
         mock_llm.bind_tools = bind_tools_failure
         
         result = adapter.bind_tools(mock_llm, [fake_tool], ToolCallingMode.HYBRID)
@@ -381,7 +378,7 @@ class TestHybridBoundModel:
         adapter = ToolCallingAdapter()
         mock_native = MockChatModel()
         def mock_ainvoke_failure(*args, **kwargs):
-            raise Exception("Native failed")
+            raise RuntimeError("Native failed")
         mock_native.ainvoke = mock_ainvoke_failure
         mock_react = MockChatModel()
         mock_react.responses = ["Fallback"]

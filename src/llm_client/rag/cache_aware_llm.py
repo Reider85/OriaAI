@@ -1,3 +1,4 @@
+# mypy: disable-error-code="override"
 """CacheAwareLLMClient — wrapper around BaseChatModel with
 Tier-3 semantic cache check (ADR-011 Phase 3).
 
@@ -58,12 +59,12 @@ def _store_in_cache_fire_and_forget(
 class CacheAwareLLMClient(BaseChatModel):
     """Wraps a BaseChatModel with semantic cache."""
 
-    underlying: BaseChatModel
+    underlying: Any
     model_config = {"arbitrary_types_allowed": True}  # noqa: RUF012
 
     def __init__(self, underlying: BaseChatModel, **kwargs):
         # BaseChatModel.__init__ handles pydantic fields
-        super().__init__(underlying=underlying, **kwargs)
+        super().__init__(underlying=underlying, **kwargs)  # type: ignore[call-arg]
 
     @property
     def _llm_type(self) -> str:
@@ -84,7 +85,7 @@ class CacheAwareLLMClient(BaseChatModel):
         # Use the last HumanMessage as the query
         for msg in reversed(messages):
             if msg.type == "human":
-                return msg.content
+                return str(msg.content)
         # Fallback: join all message contents (rare in agent context)
         return "\n".join(str(m.content) for m in messages)[:500]
 
@@ -110,6 +111,8 @@ class CacheAwareLLMClient(BaseChatModel):
                 # Fallback: parse content JSON (current graph flow)
                 if hasattr(msg, "content") and msg.content:
                     try:
+                        if not isinstance(msg.content, str):
+                            continue
                         content_data = json.loads(msg.content)
                         chunks = content_data.get("chunks", [])
                         for chunk in chunks:
@@ -188,7 +191,7 @@ class CacheAwareLLMClient(BaseChatModel):
         _store_in_cache_fire_and_forget(
             cache=cache,
             query=query,
-            answer=answer,
+            answer=answer if isinstance(answer, str) else str(answer),
             referenced_doc_ids=referenced_doc_ids,
             model=self.underlying._identifying_params.get(
                 "model_name", self.underlying._identifying_params.get("model", "unknown")
@@ -315,7 +318,7 @@ class CacheAwareBoundModel:
         _store_in_cache_fire_and_forget(
             cache=cache,
             query=query,
-            answer=answer,
+            answer=answer if isinstance(answer, str) else str(answer),
             referenced_doc_ids=referenced_doc_ids,
             model=self._bound._identifying_params.get(
                 "model_name", self._bound._identifying_params.get("model", "unknown")

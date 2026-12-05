@@ -63,6 +63,8 @@ def create_embedding_function(settings: Settings | None = None) -> Any | None:
         cloud_available = False
         api_key = None
         base_url = None
+        orya_proxy_url = None
+        orya_proxy_key = None
 
         if provider == "openai":
             cloud_available = bool(settings.openai_api_key)
@@ -329,7 +331,7 @@ def get_vector_deleter(settings: Settings | None = None) -> Any | None:
             try:
                 await store.adelete(where={"document_id": document_id})
                 logger.info("Deleted vector chunks for document %s", document_id)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.warning("Failed to delete vector chunks for %s: %s", document_id, e)
         else:
             # Fallback: if store doesn't support adelete, log warning

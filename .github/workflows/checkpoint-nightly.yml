@@ -72,16 +72,25 @@ jobs:
 
     - name: Wait for services
       run: |
-        # Wait for PostgreSQL
-        until python -c "import asyncpg; import asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))" 2>/dev/null; do
-          echo "Waiting for PostgreSQL..."
+        # Wait for PostgreSQL (bounded: 30 x 2s)
+        for i in $(seq 1 30); do
+          if python -c "import asyncpg, asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))" 2>/dev/null; then
+            break
+          fi
+          echo "Waiting for PostgreSQL... ($i/30)"
           sleep 2
         done
-        # Wait for Redis
-        until python -c "import redis.asyncio; import asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6379/1').ping())" 2>/dev/null; do
-          echo "Waiting for Redis..."
+        # Wait for Redis (bounded: 30 x 2s)
+        for i in $(seq 1 30); do
+          if python -c "import redis.asyncio, asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6380/1').ping())" 2>/dev/null; then
+            break
+          fi
+          echo "Waiting for Redis... ($i/30)"
           sleep 2
         done
+        # Fail fast if either service is still unreachable
+        python -c "import asyncpg, asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))"
+        python -c "import redis.asyncio, asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6380/1').ping())"
 
     - name: Prepare database
       env:
@@ -93,8 +102,8 @@ jobs:
         cd tests/staging_load
         python -m pytest test_checkpoint_latency.py -v --tb=short
       env:
-        REDIS_URL: redis://localhost:6379/0
-        REDIS_CHECKPOINT_URL: redis://localhost:6379/1
+        REDIS_URL: redis://localhost:6380/0
+        REDIS_CHECKPOINT_URL: redis://localhost:6380/1
         DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
     
     - name: Upload latency results
@@ -168,16 +177,25 @@ jobs:
 
     - name: Wait for services
       run: |
-        # Wait for PostgreSQL
-        until python -c "import asyncpg; import asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))" 2>/dev/null; do
-          echo "Waiting for PostgreSQL..."
+        # Wait for PostgreSQL (bounded: 30 x 2s)
+        for i in $(seq 1 30); do
+          if python -c "import asyncpg, asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))" 2>/dev/null; then
+            break
+          fi
+          echo "Waiting for PostgreSQL... ($i/30)"
           sleep 2
         done
-        # Wait for Redis
-        until python -c "import redis.asyncio; import asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6379/1').ping())" 2>/dev/null; do
-          echo "Waiting for Redis..."
+        # Wait for Redis (bounded: 30 x 2s)
+        for i in $(seq 1 30); do
+          if python -c "import redis.asyncio, asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6380/1').ping())" 2>/dev/null; then
+            break
+          fi
+          echo "Waiting for Redis... ($i/30)"
           sleep 2
         done
+        # Fail fast if either service is still unreachable
+        python -c "import asyncpg, asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))"
+        python -c "import redis.asyncio, asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6380/1').ping())"
 
     - name: Prepare database
       env:
@@ -189,8 +207,8 @@ jobs:
         cd tests/staging_load
         python -m pytest test_checkpoint_recovery.py -k "${{ matrix.scenario.select }}" -v --tb=short -s
       env:
-        REDIS_URL: redis://localhost:6379/0
-        REDIS_CHECKPOINT_URL: redis://localhost:6379/1
+        REDIS_URL: redis://localhost:6380/0
+        REDIS_CHECKPOINT_URL: redis://localhost:6380/1
         DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
 
     - name: Upload recovery results (${{ matrix.scenario.name }})
@@ -251,16 +269,25 @@ jobs:
 
     - name: Wait for services
       run: |
-        # Wait for PostgreSQL
-        until python -c "import asyncpg; import asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))" 2>/dev/null; do
-          echo "Waiting for PostgreSQL..."
+        # Wait for PostgreSQL (bounded: 30 x 2s)
+        for i in $(seq 1 30); do
+          if python -c "import asyncpg, asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))" 2>/dev/null; then
+            break
+          fi
+          echo "Waiting for PostgreSQL... ($i/30)"
           sleep 2
         done
-        # Wait for Redis
-        until python -c "import redis.asyncio; import asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6379/1').ping())" 2>/dev/null; do
-          echo "Waiting for Redis..."
+        # Wait for Redis (bounded: 30 x 2s)
+        for i in $(seq 1 30); do
+          if python -c "import redis.asyncio, asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6380/1').ping())" 2>/dev/null; then
+            break
+          fi
+          echo "Waiting for Redis... ($i/30)"
           sleep 2
         done
+        # Fail fast if either service is still unreachable
+        python -c "import asyncpg, asyncio; asyncio.run(asyncpg.connect('postgresql://postgres:postgres@localhost:5432/llm_client'))"
+        python -c "import redis.asyncio, asyncio; asyncio.run(redis.asyncio.from_url('redis://localhost:6380/1').ping())"
 
     - name: Prepare database
       env:
@@ -272,8 +299,8 @@ jobs:
         cd tests/staging_load
         python -m pytest test_checkpoint_durability.py -v --tb=short -s
       env:
-        REDIS_URL: redis://localhost:6379/0
-        REDIS_CHECKPOINT_URL: redis://localhost:6379/1
+        REDIS_URL: redis://localhost:6380/0
+        REDIS_CHECKPOINT_URL: redis://localhost:6380/1
         DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
         DURABILITY_SPEEDUP: "7200"
         DURABILITY_SESSIONS: "100"

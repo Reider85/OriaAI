@@ -4,6 +4,7 @@ Provides storage for user/assistant/tool messages in the messages table,
 with PII metadata for user messages and proper UUID mapping for session/user IDs.
 """
 
+import logging
 import uuid
 from typing import Any
 
@@ -11,6 +12,8 @@ import asyncpg
 from pydantic import BaseModel
 
 from ..security.pii_detector import PIIDetectionResult
+
+logger = logging.getLogger(__name__)
 
 # Fixed namespace for deterministic UUID mapping
 # Namespace derived from "llm-client-chat" UUIDv5 for stable mapping
@@ -93,7 +96,7 @@ async def insert_message(
     message_id: uuid.UUID,
     session_id: uuid.UUID,
     role: str,
-    content: dict[str, Any],
+    content: str | dict[str, Any],
     tokens_in: int | None = None,
     tokens_out: int | None = None,
     cost_usd: float | None = None,
@@ -107,7 +110,7 @@ async def insert_message(
         message_id: UUID of the message
         session_id: UUID of the session (FK)
         role: "user", "assistant", or "tool"
-        content: JSONB content dict
+        content: JSONB content (JSON-encoded string or dict)
         tokens_in: Optional input token count
         tokens_out: Optional output token count
         cost_usd: Optional cost in USD
@@ -118,25 +121,29 @@ async def insert_message(
         # Graceful degradation when pool unavailable (e.g., no DB)
         return
 
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO messages (
-                id, session_id, role, content,
-                tokens_in, tokens_out, cost_usd,
-                pii_score, pii_entities
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            """,
-            message_id,
-            session_id,
-            role,
-            content,
-            tokens_in,
-            tokens_out,
-            cost_usd,
-            pii_score,
-            pii_entities,
-        )
+    try:
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO messages (
+                    id, session_id, role, content,
+                    tokens_in, tokens_out, cost_usd,
+                    pii_score, pii_entities
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                """,
+                message_id,
+                session_id,
+                role,
+                content,
+                tokens_in,
+                tokens_out,
+                cost_usd,
+                pii_score,
+                pii_entities,
+            )
+    except Exception:
+        # Persistence is best-effort; never fail the chat because of it.
+        logger.exception("Failed to insert message %s", message_id)
 
 
 def detection_to_columns(

@@ -1,6 +1,5 @@
 """Tests for Phase 3 ADR-015 Anthropic provider implementation."""
 
-import pytest
 from langchain_anthropic import ChatAnthropic
 
 from llm_client.agent.provider import LLMProviderFactory

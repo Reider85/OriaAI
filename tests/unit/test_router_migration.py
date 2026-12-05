@@ -28,8 +28,6 @@ class TestRouterMigration:
 
     def test_shadow_mode_logs_decision(self):
         """Test route_shadow writes router_shadow_comparison event to operational stream."""
-        router = get_llm_router()
-        
         # Reset router_metrics_logger singleton to ensure fresh mock
         import llm_client.observability.router_metrics_logger as logger_module
         logger_module._logger = None

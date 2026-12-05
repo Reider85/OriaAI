@@ -99,8 +99,9 @@ def _build_client(bm25_indexer=None, vector_writer=None, pg_pool=None):
             return JSONResponse({"error": "Document not found"}, status_code=404)
 
         # Phase 3: invalidate semantic cache BEFORE delete
-        from llm_client.rag.cache_invalidator import get_cache_invalidator
         from uuid import UUID
+
+        from llm_client.rag.cache_invalidator import get_cache_invalidator
 
         await get_cache_invalidator().invalidate_doc(UUID(document_id))
 
@@ -129,8 +130,9 @@ def _build_client(bm25_indexer=None, vector_writer=None, pg_pool=None):
                 return JSONResponse({"error": "Document not found"}, status_code=404)
 
             # Phase 3: invalidate semantic cache BEFORE mutation
-            from llm_client.rag.cache_invalidator import get_cache_invalidator
             from uuid import UUID
+
+            from llm_client.rag.cache_invalidator import get_cache_invalidator
 
             await get_cache_invalidator().invalidate_doc(UUID(document_id))
 

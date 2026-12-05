@@ -569,15 +569,14 @@ class PostgresCheckpointer(BaseCheckpointSaver):
                 duration_ms,
                 self._current_flush_interval,
             )
-        elif duration_ms < 50:
+        elif duration_ms < 50 and self._current_flush_interval != self.flush_interval_seconds:
             # Fast flush → reset to default interval
-            if self._current_flush_interval != self.flush_interval_seconds:
-                self._current_flush_interval = self.flush_interval_seconds
-                logger.info(
-                    "Flush took %.1fms, resetting interval to default %.1fs",
-                    duration_ms,
-                    self._current_flush_interval,
-                )
+            self._current_flush_interval = self.flush_interval_seconds
+            logger.info(
+                "Flush took %.1fms, resetting interval to default %.1fs",
+                duration_ms,
+                self._current_flush_interval,
+            )
 
         # Update metrics with current interval
         if self._metrics:

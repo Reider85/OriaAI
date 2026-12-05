@@ -533,10 +533,10 @@ class MockRetrievalPipeline:
                 doc_scores[doc_id] = {"vector_score": 0.0, "bm25_score": 0.0, "doc": doc}
             doc_scores[doc_id]["bm25_score"] += 1.0 / (rank + 1)
 
-        # Apply RRF: score = 1 / (rank_vector + rank_bm25)
+        # Apply RRF: higher combined reciprocal-rank score wins
         fused_docs = []
         for doc_id, scores in doc_scores.items():
-            rrf_score = 1.0 / (scores["vector_score"] + scores["bm25_score"])
+            rrf_score = scores["vector_score"] + scores["bm25_score"]
             fused_doc = scores["doc"].copy()
             fused_doc["score"] = rrf_score
             fused_doc["retrieval_method"] = "hybrid"

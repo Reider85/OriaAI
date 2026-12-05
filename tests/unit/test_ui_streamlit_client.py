@@ -72,6 +72,11 @@ class _FakeStreamlit:
         self.fragments.append(func.__name__)
         return func
 
+    def iframe(self, src, height=0, width=0, **kwargs):
+        if not hasattr(self, "iframe_calls"):
+            self.iframe_calls = []
+        self.iframe_calls.append({"src": src, "height": height, "width": width})
+
     def status(self, label, expanded=None):
         return _MessageContext(self)
 
