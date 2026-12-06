@@ -132,7 +132,7 @@ async def test_message_persistence_full_flow():
         user_message = next(msg for msg in inserted_messages if msg["role"] == "user")
 
         assert user_message["session_id"] == session_uuid
-        assert user_message["content"] == {"text": message}
+        assert user_message["content"] == message
         assert user_message["pii_score"] is not None
         assert user_message["pii_entities"] is not None
         assert len(user_message["pii_entities"]) > 0
