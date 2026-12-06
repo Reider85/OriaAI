@@ -39,7 +39,7 @@ pytestmark = [pytest.mark.staging_load]
 
 REPORTS_DIR = Path(__file__).resolve().parents[2] / "reports"
 
-REDIS_URL = os.getenv("REDIS_CHECKPOINT_URL", "redis://127.0.0.1:6379/1")
+REDIS_URL = os.getenv("REDIS_CHECKPOINT_URL", "redis://127.0.0.1:6380/1")
 PG_DSN_ASYNC = os.getenv(
     "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client"
 )

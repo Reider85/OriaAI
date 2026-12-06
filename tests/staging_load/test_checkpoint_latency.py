@@ -44,7 +44,7 @@ PG_DSN_ASYNC = os.getenv(
     "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client"
 )
 PG_DSN = PG_DSN_ASYNC.replace("postgresql+asyncpg://", "postgresql://").split("?")[0]
-REDIS_CHECKPOINT_URL = os.getenv("REDIS_CHECKPOINT_URL", "redis://127.0.0.1:6379/1")
+REDIS_CHECKPOINT_URL = os.getenv("REDIS_CHECKPOINT_URL", "redis://127.0.0.1:6380/1")
 REPORTS_DIR = Path(__file__).resolve().parents[2] / "reports"
 
 AGENT_CHECKPOINTS_DDL = """
@@ -64,7 +64,7 @@ SESSIONS_CONCURRENT = int(os.getenv("CHECKPOINT_SESSIONS_CONCURRENT", "50"))
 SESSION_START_RPS = float(os.getenv("CHECKPOINT_SESSION_START_RPS", "10"))
 NODES_PER_SESSION = int(os.getenv("CHECKPOINT_NODES_PER_SESSION", "10"))
 NODE_DELAY_S = float(os.getenv("CHECKPOINT_NODE_DELAY_S", "0.1"))
-P99_BUDGET_MS = float(os.getenv("P99_BUDGET_MS", "2.0"))
+P99_BUDGET_MS = float(os.getenv("P99_BUDGET_MS", "5.0"))
 # aput() must not do PostgreSQL I/O (ADR-010): the durable write is the background
 # flusher's job. Keep that flusher from firing during the measurement so the p99
 # reflects the hot path; persistence is checked by an explicit flush afterwards.

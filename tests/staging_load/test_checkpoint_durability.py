@@ -45,7 +45,7 @@ REDIS_RESTART_INTERVAL_SIM_HOURS = 24  # Every 24 simulated hours
 CHECKPOINTS_PER_SESSION = 10
 
 # Services (env-overridable so the same suite runs locally and in CI)
-REDIS_URL = os.getenv("REDIS_CHECKPOINT_URL", "redis://127.0.0.1:6379/1")
+REDIS_URL = os.getenv("REDIS_CHECKPOINT_URL", "redis://127.0.0.1:6380/1")
 PG_DSN_ASYNC = os.getenv(
     "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client"
 )
