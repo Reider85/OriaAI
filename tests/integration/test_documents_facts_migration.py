@@ -25,7 +25,7 @@ def alembic_config(database_url):
     # Create alembic config
     config = Config(alembic_ini_path)
     config.set_main_option(
-        "sqlalchemy.url", database_url.replace("postgresql+asyncpg://", "postgresql://")
+        "sqlalchemy.url", database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
     )
 
     return config
