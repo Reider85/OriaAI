@@ -1,0 +1,92 @@
+From 96818c1e11c05ab83008d43f7ba2f39aae4e5f1b Mon Sep 17 00:00:00 2001
+From: Z User <z@container>
+Date: Sun, 6 Dec 2026 10:11:38 +0000
+Subject: [PATCH 3/6] docs(prompts): ALPHA-PROMPTS.md — попромптный аудит реализации Phase 2
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ analytics/ALPHA-PROMPTS.md | 63 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 63 insertions(+)
+
+diff --git a/analytics/ALPHA-PROMPTS.md b/analytics/ALPHA-PROMPTS.md
+index e648bf2..13b8dcd 100644
+--- a/analytics/ALPHA-PROMPTS.md
++++ b/analytics/ALPHA-PROMPTS.md
+@@ -17,6 +17,68 @@
+ 
+ ---
+ 
++## 0.1 Статус реализации (аудит кода от 2026-12-06)
++
++Попромптная сверка 36 промптов (блоки A–H, E, F) с фактическим исходным кодом (`src/llm_client`, миграции, CI, скрипты). Статусы: ✅ РЕАЛИЗОВАНО, 🟡 ЧАСТИЧНО (реализовано с отклонениями от контракта промпта), ❌ НЕ НАЙДЕНО.
++
++| Промпт | Статус | Где в коде | Комментарий (расхождения) |
++|---|---|---|---|
++| A-1 Redis WAL configuration | ✅ | `redis/redis.conf`, `docker-compose.yml`, `.env.example` (`REDIS_CHECKPOINT_URL`, `REDIS_CHECKPOINT_TTL_SECONDS`) | Отклонение по design-решению Phase 3: `maxmemory-policy allkeys-lru` вместо `noeviction` (ADR-011 supersede, задокументировано в README §Phase 3 + eviction-alerting). AOF everysec, `save ""`, `notify-keyspace-events ""` — как в промпте |
++| A-2 bge-reranker-base setup | ✅ | `scripts/download_bge_reranker.py`, `.env.example` (`RERANKER_MODEL_NAME/MODEL_DIR/DEVICE/MAX_LENGTH/BATCH_SIZE`), volume `./models:/app/models:ro` в `docker-compose.yml`, кэш HuggingFace в `phase2-nightly.yml` | README содержит ML-таблицу (RAM-профиль, CPU/GPU) |
++| A-3 tsvector + GIN на documents | ✅ | `migrations/versions/007_add_tsvector_to_documents.py`, `008_fix_documents_search_schema.py` (GENERATED ALWAYS AS STORED, setweight A/B, GIN, pg_trgm, CONCURRENTLY) | Индекс `idx_documents_ts_rank` из промпта не создан (SQL в промпте некорректен); реализованы GIN по `search_vector` + trigram по `content`. env `PG_TEXT_SEARCH_CONFIG`, `PG_FUZZY_MATCHING_ENABLED` — есть |
++| B-1 RedisCheckpointer | ✅ | `src/llm_client/orchestration/checkpointers/redis_checkpointer.py` (`BaseCheckpointSaver`, TTL из `redis_checkpoint_ttl_seconds=86400`) | — |
++| B-2 PostgresCheckpointer | ✅ | `.../postgres_checkpointer.py` (batched upsert, buffer, backpressure `flush_batch_size*10`, panic mode) | — |
++| B-3 RedisPostgresCheckpointer | ✅ | `.../composite.py`, `.../factory.py`, `.../metrics.py`; env `CHECKPOINT_BACKEND=redis_postgres\|redis_only\|postgres_only` | — |
++| B-4 Background flusher | ✅ | `postgres_checkpointer.py`: `start_flush_loop()` / `stop_flush_loop()`, final flush на CancelledError, adaptive interval, N-триггер | — |
++| B-5 Recovery protocol | ✅ | `composite.py::recover()` (snapshot из PG + replay дельты из Redis) | — |
++| B-6 Latency + durability тесты | ✅ | `tests/staging_load/test_checkpoint_latency.py`, `test_checkpoint_recovery.py`, `test_checkpoint_durability.py`; `scripts/track_checkpoint_latency.py` | — |
++| C-1 Reranker + RerankerRegistry | ✅ | `src/llm_client/rag/rerankers/base.py`, `registry.py`, `identity.py`; entry-points `[project.entry-points."llm_client.rerankers"]` в `pyproject.toml` | Расхождение: `registry.get_default()` fallback = `"identity"` (промпт требовал `"bge"`); имя ранкера берётся из `RERANKER_NAME` (RetrieverConfig) и `RERANKER_DEFAULT` (registry) — два env вместо одного |
++| C-2 BgeRerankerAdapter | ✅ | `.../rerankers/bge.py` (lazy load, `asyncio.to_thread`, обрезка по `max_length`) | — |
++| C-3 CohereRerankAdapter | 🟡 | `.../rerankers/cohere.py` (AsyncClient, `COHERE_RERANK_MODEL`, `COHERE_TIMEOUT_SECONDS`) | `COHERE_MONTHLY_BUDGET` объявлен в `.env.example`, но cost-tracking/alert по бюджету в адаптере не подключён (cost-учёт реализован в Phase 3 через ADR-015 cost guard) |
++| C-4 Pipeline integration | ✅ | `src/llm_client/rag/pipeline.py::rerank_after_fusion`; `rag/config.py::RetrieverConfig` (`reranker_name/top_k/enabled`); env `RERANKER_ENABLED` | — |
++| C-5 Fallback chain | ✅ | `.../rerankers/chain.py` (cohere→bge→identity, fallback-логирование) | env называется `RERANKER_FALLBACK_CHAIN` (в промпте — `RERANKER_CHAIN`) |
++| C-6 A/B test framework | ✅ | `src/llm_client/rag/eval/` (`evaluator.py::RAGEvaluator`, `models.py::EvalReport` recall@5, per-category), `datasets/rag_eval/phase2_eval.jsonl` (90 запросов: exact_term 50 / semantic 20 / fuzzy 20), `scripts/ab_test_reranker.py` (PASS ≥15%, latency <100 мс) | — |
++| D-1 RetrieverConfig.retrieval_strategy | ✅ | `rag/config.py` (`RetrievalStrategy` enum, default HYBRID, weights, `hybrid_top_k=50`) | Валидация weights бросает `ValueError` вместо warn+нормализации к 0.5/0.5, как предлагал промпт |
++| D-2 BM25IndexBuilder | ✅ | `rag/indexing/bm25_indexer.py` (`index_document`, `index_documents_batch`, `delete_document`), `rag/indexing/hybrid_indexer.py` (`asyncio.gather` vector∥BM25) | — |
++| D-3 BM25Retriever + SQL | ✅ | `rag/retrieval/bm25_queries.py` (`websearch_to_tsquery`, `ts_rank`, `ts_headline`, fuzzy-вариант с `pg_trgm`), `bm25_retriever.py` (scoped/all-users) | — |
++| D-4 HybridRetriever | ✅ | `rag/retrieval/hybrid_retriever.py` (parallel retrieve, partial failure handling) | — |
++| D-5 RRF fusion | ✅ | `rag/retrieval/fusion.py::rrf_fusion` (k=60, weights, dedup, `rrf_fusion_with_metrics`) | — |
++| D-6 A/B exact-term recall | ✅ | `scripts/ab_test_hybrid_rag.py` (subtype-критерии sku/error_code ≥40%, employee_id ≥25%, latency <50%) | — |
++| G-1 Tool-call preview | ✅ | `src/llm_client/ui/client.py::render_tool_call`, `ui/streamlit_client.py`, `ui/render.py::handle_tool_event` + `_render_tool_call_fragment` (`@st.fragment`) | — |
++| G-2 RAG citations panel | ✅ | `ui/render.py::render_rag_citations` / `_render_citation_card` | — |
++| G-3 Web search results panel | ✅ | `ui/render.py::render_web_search_results` / `_render_web_result_card` | — |
++| G-4 Settings panel | ✅ | `ui/render.py::render_settings_panel`, `ui/app.py`, `TOOLS_ENABLED` + fail-fast `TAVILY_API_KEY` при `web_search` (`config.py`) | — |
++| H-1 (AG-5) web_search via Tavily | ✅ | `src/llm_client/agent/tools/web_search.py`; `config.py`: `tavily_api_url/api_key/search_depth/timeout_seconds/snippet_max_chars` + валидация | — |
++| H-2 (AG-6) rag_query + rag_retriever + RagPipeline | ✅ | `agent/tools/rag_query.py`, `rag/pipeline.py` (`RagPipeline.from_settings`, `from_settings_with_overrides`), `rag/pipeline_singleton.py`, `agent/graph.py::_rag_retriever_node` | — |
++| H-3 Graph integration | ✅ | `agent/graph.py::build_agent_graph` (default tools `[file_export, web_search, rag_query]`, `route_after_planner` 3 выхода: direct_llm/tools_needed/rag_first, rag_triggers); ingest-эндпоинты `agent/service.py`: `POST /documents`, `DELETE /documents/{id}`, `PUT /documents/{id}` | — |
++| H-4 SSE tool events | ✅ | `agent/service.py`: `event: tool_call` / `tool_result` / `retrieved_docs`, `_build_tool_result_preview`, `_build_retrieved_docs_payload` | — |
++| E-1 Latency checkpoint test | ✅ | `tests/staging_load/test_checkpoint_latency.py`; nightly job `checkpoint-latency-staging`, PR `checkpoint-quick` в `.github/workflows/phase2-ci.yml` | — |
++| E-2 Restart recovery test | ✅ | `tests/staging_load/test_checkpoint_recovery.py`, `tests/integration/test_recovery_integration.py`; job `checkpoint-recovery-staging` | — |
++| E-3 Recall@5 A/B в CI | ✅ | jobs `reranker-quick` (PR) + `reranker-ab-test-staging` (nightly) | — |
++| E-4 Exact-term A/B в CI | ✅ | jobs `hybrid-rag-quick`, `bm25-indexing-regression` (PR) + `hybrid-rag-ab-test-staging` (nightly) | — |
++| E-5 Phase 2 CI pipeline | ✅ | `.github/workflows/phase2-ci.yml` (lint, typecheck, unit, integration-dev, checkpoint-quick, bm25-indexing-regression, reranker-quick, hybrid-rag-quick, web-search-quick, rag-query-quick, ui-render-phase2-quick), `.github/workflows/phase2-nightly.yml` (setup-staging, checkpoint-latency/recovery, reranker/hybrid A/B, web-search/rag-query integration, sse-tool-events, idealidad-metric, notify-slack); `Makefile ci-local-quick/ci-local-staging` + `scripts/ci-local-quick.ps1/.sh`, `ci-local-staging.ps1/.sh` | — |
++| F-1 ARCHITECT.md update | ✅ | `analytics/ARCHITECT.md` changelog v1.3.0 (ADR-010/017/020, C-2 [RESOLVED], C-6 [PARTIALLY RESOLVED], диаграммы, §5.1/5.2.2/5.2.4/5.2.5); текущая версия v1.4.0 (Phase 3) | — |
++| F-2 Grafana dashboard Phase 2 | 🟡 | `ops/grafana/dashboards/Architecture/` — `checkpoint-latency.json`, `checkpoint-recovery.json`, `hybrid-recall.json`, `idealidad.json`; `scripts/collect_idealidad_metrics.py`, job `idealidad-metric` | Дашборды покрывают checkpoint/recall/idealidad метрики, но структура «Panel 5/6/7» из промпта (Phase 2 control point с ratio-аннотациями 1.5/2.0/∞, per-category RAG trend как отдельные панели) воспроизведена частично |
++
++**Реализовано в коде, но НЕ отражено в README/доках** (требуют документирования):
++
++- A/B-критерий ADR-020: exact-term recall ↑ ≥30% и latency overhead <50% relative — в README зафиксирован только критерий ADR-017 (`recall@5 ≥ 15%` + `< 100 ms`).
++- Пер-провайдерные LLM-инструкции: провайдеры `CUSTOM-OPENAI` / `ZAI` / `ANTHROPIC` / `OLLAMA` упомянуты в таблице возможностей, но их env-переменные (`CUSTOM_OPENAI_API_KEY/BASE_URL/MODEL`, `ZAI_API_KEY/BASE_URL/MODEL`, `ANTHROPIC_API_KEY/MODEL/MAX_TOKENS`) и правила fail-fast валидации (`config.py::_validate_environment`) не описаны в env-таблице README.
++- RAG/reranker env-переменные не описаны в README: `RAG_RETRIEVAL_STRATEGY`, `RAG_BM25_WEIGHT`, `RAG_VECTOR_WEIGHT`, `RAG_HYBRID_TOP_K`, `RERANKER_NAME`, `RERANKER_DEFAULT`, `RERANKER_ENABLED`, `RERANKER_TOP_K`, `RERANKER_FALLBACK_CHAIN`, `COHERE_RERANK_MODEL`, `COHERE_TIMEOUT_SECONDS`, `COHERE_MONTHLY_BUDGET`.
++- `CHECKPOINT_BACKEND` (redis_postgres | redis_only | postgres_only) отсутствует в env-таблице README (в README задокументирован только `REDIS_CHECKPOINT_URL/TTL`).
++- `TAVILY_API_KEY` / `TAVILY_SEARCH_DEPTH` / `TAVILY_TIMEOUT_SECONDS` / `TAVILY_SNIPPET_MAX_CHARS` отсутствуют в env-таблице README (упомянут только CI-секрет `STAGING_TAVILY_API_KEY`).
++
++**Заявлено промптами, но отсутствует / отличается в коде:**
++
++- `COHERE_MONTHLY_BUDGET` — есть в `.env.example`, но бюджет-логика (80%-alert) в `CohereRerankAdapter` не подключена (перенесена в Phase 3 cost guard).
++- env `RERANKER_CHAIN` (C-5) реализован как `RERANKER_FALLBACK_CHAIN`.
++- `RERANKER_DEFAULT` fallback в `RerankerRegistry` — `"identity"`, а не `"bge"` (как требовал C-1); фактический default задаётся через `RERANKER_NAME` в `RetrieverConfig.from_env`.
++- A-1: `maxmemory-policy noeviction` superseded на `allkeys-lru` (ADR-011, Phase 3) — сознательное отклонение, задокументированное в README.
++- A-3: partial-индекс `idx_documents_ts_rank` из промпта не создан (промпт-SQL был некорректным); вместо него — GIN по `search_vector` + GIN trigram по `content`.
++- F-2: Phase 2 control point dashboard в формате «Panel 5/6/7» с ratio-аннотациями реализован частично (см. строку F-2 в таблице выше).
++
++---
++
+ ## 0. Как пользоваться документом
+ 
+ Каждый промпт — самостоятельный блок, огороженный ` ``` `-код-блоком, готовый к копи-пасту в любой код-ассистент. Промпты сгруппированы в **восемь блоков A–H**, идущих в порядке зависимостей:
+@@ -5514,3 +5576,4 @@ Definition of Done:
+ |---|---|---|
+ | 1.0.0 | 2026-09-23 | Initial draft. 28 промптов в 6 блоках A–F: A (инфра), B (ADR-010 RedisPostgresCheckpointer), C (ADR-017 Reranker), D (ADR-020 Hybrid BM25+Vector), E (тесты/CI), F (документация/метрика идеальности). Суммарно 16.5 чел-дн (14 ADR + 2.5 tests/CI/docs). Источники: `ROADMAP.md` v1.1.0, `TRIZ-ANALYSIS.md` v1.0.0, `ARCHITECT.md` v1.1.0. |
+ | 1.1.0 | 2026-09-26 | Добавлены 2 новых блока: **G (UI-расширения Phase 2, 4 промпта — G-1 tool-call preview, G-2 RAG citations, G-3 web search results, G-4 settings panel extension)** и **H (AG-расширения Phase 2, 4 промпта — H-1=AG-5 web_search via Tavily, H-2=AG-6 rag_query + base RAG + rag_retriever нода, H-3 graph integration, H-4 SSE event protocol extension)**. Обновлён header: источники (`BACKLOG.md` v1.1.0, `AG-PROMPTS.md` v1.0.0, `UI-PROMPTS.md` v1.1.0, `ROADMAP.md` v1.2.0, `ARCHITECT.md` v1.2.0), предусловие (Phase 1 полностью завершена с UI-0..UI-3 + AG-0..AG-4), этап (23 чел-дн total). Обновлён §0 (диаграмма A→H, параллелизация 3 разработчика). Обновлён E-5 (CI pipeline — добавлены jobs для AG-5/AG-6 + UI тестов). Обновлён F-1 (ARCHITECT.md update — добавлены §5.2.4 Tool Layer rag_query, §5.2.2 Orchestration rag_retriever нода, §5.2.5 RAG Layer RagPipeline, §5.1 Presentation Layer tool-call previews + settings_panel; AG-5/AG-6 Approved). Обновлён §9 чек-лист (29 критериев: +13 для Блоков G/H). Обновлён §10 карта промптов (36 промптов total). Источник патча: `BACKLOG.md` v1.1.0 §3.4 (AG-5/AG-6 для Phase 2), `ROADMAP.md` v1.2.0 §6.2.4/§6.2.5. |
++| Аудит | 2026-12-06 | Попромптная сверка с `src/llm_client` (см. §0.1): 36 промптов сверены с фактическим кодом — 34 ✅ РЕАЛИЗОВАНО, 2 🟡 ЧАСТИЧНО (C-3 cost-budget не подключён, F-2 dashboard частично), 0 ❌. Зафиксированы расхождения (RERANKER_FALLBACK_CHAIN vs RERANKER_CHAIN, RERANKER_DEFAULT fallback identity, noeviction→allkeys-lru по ADR-011, idx_documents_ts_rank не создан) и пробелы README (пер-провайдерные env-инструкции, RAG/reranker/CHECKPOINT_BACKEND/TAVILY env-переменные, A/B-критерий ADR-020 ≥30%). |
+-- 
+2.47.3
