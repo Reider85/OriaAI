@@ -10,9 +10,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from langchain_core.messages import ToolMessage
 
 from llm_client.agent.service import app
 from llm_client.security.pii_detector import PIIDetectionResult, PIIDetector, PIIEntity
+
+
+async def _wait_until(predicate, timeout: float = 1.0, interval: float = 0.01) -> None:
+    """Wait for a background persistence task to satisfy ``predicate``."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not predicate() and loop.time() < deadline:
+        await asyncio.sleep(interval)
 
 
 @pytest.mark.asyncio
@@ -110,9 +119,7 @@ async def test_message_persistence_full_flow():
         message = "My name is John and my email is john@test.com"
 
         # Create client and make request
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 f"/sessions/{session_id}/chat",
                 json={"message": message, "user_id": user_id},
@@ -154,8 +161,14 @@ async def test_message_persistence_full_flow():
 
 
 @pytest.mark.asyncio
-async def test_pii_metadata_disabled():
+async def test_pii_metadata_disabled(monkeypatch):
     """Test that PII columns are NULL when disabled."""
+    # The service reads the settings singleton captured by create_agent_app(),
+    # so disable the metadata flag on that shared instance for this test.
+    from llm_client import config
+
+    monkeypatch.setattr(config.settings, "pii_metadata_enabled", False)
+
     # Mock the pg_pool
     mock_pool = AsyncMock()
     mock_conn = AsyncMock()
@@ -174,6 +187,7 @@ async def test_pii_metadata_disabled():
     async def mock_insert_message(*args, **kwargs):
         inserted_messages.append(
             {
+                "role": kwargs["role"],
                 "pii_score": kwargs["pii_score"],
                 "pii_entities": kwargs["pii_entities"],
             }
@@ -194,16 +208,6 @@ async def test_pii_metadata_disabled():
     mock_checkpointer_bundle = MagicMock()
     mock_checkpointer_bundle.checkpointer = mock_checkpointer
     mock_checkpointer_bundle.pg_pool = mock_pool
-
-    # Mock settings with PII disabled
-    mock_settings = MagicMock()
-    mock_settings.pii_metadata_enabled = False  # PII disabled
-    mock_settings.pii_detector_enabled = True
-    mock_settings.pii_detector_spacy_model = "en_core_web_md"
-    mock_settings.llm_provider = "openai"
-    mock_settings.openai_api_key = "test-key"
-    mock_settings.llm_invoke_timeout_seconds = 30
-    mock_settings.rag_enabled = False
 
     # Mock LLM provider
     mock_llm = AsyncMock()
@@ -230,9 +234,7 @@ async def test_pii_metadata_disabled():
         user_id = "test_user"
         message = "My name is John"
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 f"/sessions/{session_id}/chat",
                 json={"message": message, "user_id": user_id},
@@ -241,12 +243,15 @@ async def test_pii_metadata_disabled():
         # Verify response
         assert response.status_code == 202
 
-        # Verify user message was persisted with NULL PII columns
-        assert len(inserted_messages) >= 1
-        user_message = inserted_messages[0]
+        # Persistence runs in a background task; wait for it before asserting.
+        await _wait_until(lambda: any(m["role"] == "user" for m in inserted_messages))
 
-        assert user_message["pii_score"] is None
-        assert user_message["pii_entities"] is None
+        # Verify user message was persisted with NULL PII columns
+        user_messages = [m for m in inserted_messages if m["role"] == "user"]
+        assert user_messages
+
+        assert user_messages[0]["pii_score"] is None
+        assert user_messages[0]["pii_entities"] is None
 
 
 @pytest.mark.asyncio
@@ -282,32 +287,22 @@ async def test_tool_message_persistence():
     mock_pii_detector = AsyncMock(spec=PIIDetector)
     mock_pii_detector.enabled = True
 
-    # Mock graph with tool message
-    mock_graph = AsyncMock()
-    tool_message_content = {
-        "tool_call_id": "call123",
-        "tool_name": "search",
-        "text": "Search results",
-    }
-    mock_graph.astream.return_value = [
-        {"messages": [{"content": tool_message_content, "additional_kwargs": {}}]},
-        {"final_answer": {"final_answer": "Based on search results..."}},
-    ]
+    # Mock graph with a real ToolMessage so the service accumulates tool output
+    async def _fake_astream(*args, **kwargs):
+        yield {
+            "messages": [
+                ToolMessage(content="Search results", tool_call_id="call123", name="search")
+            ]
+        }
+        yield {"final_answer": {"final_answer": "Based on search results..."}}
+
+    mock_graph = MagicMock()
+    mock_graph.astream = _fake_astream
 
     mock_checkpointer = AsyncMock()
     mock_checkpointer_bundle = MagicMock()
     mock_checkpointer_bundle.checkpointer = mock_checkpointer
     mock_checkpointer_bundle.pg_pool = mock_pool
-
-    # Mock settings
-    mock_settings = MagicMock()
-    mock_settings.pii_metadata_enabled = True
-    mock_settings.pii_detector_enabled = True
-    mock_settings.pii_detector_spacy_model = "en_core_web_md"
-    mock_settings.llm_provider = "openai"
-    mock_settings.openai_api_key = "test-key"
-    mock_settings.llm_invoke_timeout_seconds = 30
-    mock_settings.rag_enabled = False
 
     # Mock LLM provider
     mock_llm = AsyncMock()
@@ -334,9 +329,7 @@ async def test_tool_message_persistence():
         user_id = "test_user"
         message = "Search for something"
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             response = await client.post(
                 f"/sessions/{session_id}/chat",
                 json={"message": message, "user_id": user_id},
@@ -345,12 +338,11 @@ async def test_tool_message_persistence():
         # Verify response
         assert response.status_code == 202
 
-        # Verify tool message was persisted
-        tool_messages = [msg for msg in inserted_messages if msg["role"] == "tool"]
-        assert len(tool_messages) >= 1
-        tool_msg = tool_messages[0]
+        # Persistence runs in a background task; wait for it before asserting.
+        await _wait_until(lambda: any(m["role"] == "tool" for m in inserted_messages))
 
-        assert tool_msg["content"] == tool_message_content
-        assert tool_msg["content"]["tool_call_id"] == "call123"
-        assert tool_msg["content"]["tool_name"] == "search"
-        assert tool_msg["content"]["text"] == "Search results"
+        # Verify tool message was persisted (content is the tool text, not the dict)
+        tool_messages = [msg for msg in inserted_messages if msg["role"] == "tool"]
+        assert tool_messages
+
+        assert tool_messages[0]["content"] == "Search results"
