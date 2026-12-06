@@ -1,0 +1,63 @@
+From 116062439c4b95771506986aa9edef4e298a0f53 Mon Sep 17 00:00:00 2001
+From: Z User <z@container>
+Date: Sun, 6 Dec 2026 10:11:38 +0000
+Subject: [PATCH 5/6] docs(prompts): UI-PROMPTS.md — попромптный аудит реализации UI
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ analytics/UI-PROMPTS.md | 27 +++++++++++++++++++++++++--
+ 1 file changed, 25 insertions(+), 2 deletions(-)
+
+diff --git a/analytics/UI-PROMPTS.md b/analytics/UI-PROMPTS.md
+index c789e85..26f0288 100644
+--- a/analytics/UI-PROMPTS.md
++++ b/analytics/UI-PROMPTS.md
+@@ -2,8 +2,8 @@
+ 
+ | Атрибут | Значение |
+ |---|---|
+-| Версия документа | 1.1.0 |
+-| Дата | 2026-09-23 |
++| Версия документа | 1.2.0 |
++| Дата | 2026-12-06 |
+ | Источники | `BACKLOG.md` v1.0.0 §3; `ROADMAP.md` v1.1.0 §5.2.4, §5.7; `ARCHITECT.md` v1.1.0 §4.1, §7 ADR-002/007/008/013/014; `TRIZ-ANALYSIS.md` v1.0.0 §4.3, §5.1 (C-1), §11 (ADR-018 драфт) |
+ | Этап | Phase 1 — UI-составляющая (UI-0..UI-3) |
+ | Резолвит | C-1 (частично — UI-2/UI-3); C-4 (UI-часть ADR-013) |
+@@ -12,6 +12,28 @@
+ 
+ ---
+ 
++## 0.1 Статус реализации (аудит кода от 2026-12-06)
++
++Попромптная сверка промптов 1–11 с фактическим исходным кодом (`src/llm_client/ui/`, `scripts/`, `tests/unit/`). Статусы: ✅ РЕАЛИЗОВАНО / 🟡 ЧАСТИЧНО / ❌ НЕ НАЙДЕНО.
++
++| Промпт | Статус | Где в коде | Комментарий |
++|---|---|---|---|
++| 1. Streamlit chat scaffold | ✅ РЕАЛИЗОВАНО | `src/llm_client/ui/app.py`, `chat.py`, `session.py`, `render.py`; тесты `tests/unit/test_ui_chat.py`, `test_ui_session.py` | SSE-парсер `iter_sse_events` (ADR-007), POST/GET endpoints, `?session_id=` через `st.query_params`, env `AGENT_SERVICE_URL`/`APP_PORT`, история в `session_state`. Расхождения: сервиса `ui` в `docker-compose.yml` нет (критерий выхода №1 из §13) — запуск только `streamlit run app.py`; в `app.py` остались debug-`print` загрузки `.env`. |
++| 2. Sidebar с историей сессий | ✅ РЕАЛИЗОВАНО | `src/llm_client/ui/sidebar.py` (`render_sidebar`), `session.py` (`get_sessions_list`, `sessions_registry`) | Кнопка "New session", selectbox с `first_prompt[:30]`/`created_at`/`last_activity`. Сверх промпта: кнопка "Clear context" (`DELETE /sessions/{id}/context`, `chat.clear_context`). |
++| 3. Кнопки скачивания артефактов | ✅ РЕАЛИЗОВАНО | `render.py` (`render_artifact_buttons`, `fetch_artifact_content`, MIME-карта), `chat.py` (буфер `artifact_ready`), `app.py` (`pending_artifacts`) | Fast path (md/txt) синхронно; 404 → `st.warning`; slow path (503) → disabled-кнопка `"(Generating...)"` + Retry вместо disabled+спиннер. Форматы md/txt/pdf/docx/odt/xls/xlsx. |
++| 4. Индикатор статуса LLM-вызова | 🟡 ЧАСТИЧНО | `render.py` (`render_status_badge`: streaming/cancelled/error + expander traceback), `chat.py` (`ChatStreamError` со `status`/`detail`), `streamlit_client.py` (вызовы в фрагменте) | Отсутствует таймаут 60 с → "Timeout (no response)" из антипаттернов; сетевые/таймаут-ошибки приходят со `status="transport"` и рендерятся как `"Unknown status: transport"`. `st.spinner` не используется (только `st.status`/placeholder) — антипаттерн соблюдён. |
++| 5. Бейдж PII score | ✅ РЕАЛИЗОВАНО | `render.py` (`render_pii_badge`, `pii_level`, `pii_thresholds` через env `PII_LOW_THRESHOLD`/`PII_HIGH_THRESHOLD`), `StreamlitClient.update_pii_badge` (live-слот `st.empty`), `chat.py` (`metadata` event) | Пороги через env, tooltip с entities, только для user-сообщений, обновляется точечно (не весь chat area) — согласно промпту. Тесты `tests/unit/test_ui_render.py`. |
++| 6. `UIClient` interface (ABC) | ✅ РЕАЛИЗОВАНО (с отклонениями) | `src/llm_client/ui/client.py` (`UIClient` ABC, `get_ui_client`, env `UI_BACKEND` → `NotImplementedError`), `src/llm_client/types.py` (`MessageRole`, `ArtifactRef`), тесты `tests/unit/test_ui_client.py` | Интерфейс расширен до **7** abstract-методов вместо заявленных 4: добавлены `render_user_message`, `render_tool_call` (G-1), `render_streaming_fragment` (промпт 9). Тесты лежат в `tests/unit/test_ui_client.py`, а не `src/llm_client/ui/test_client.py` (по смыслу эквивалентно). README в `src/llm_client/ui/` есть. |
++| 7. `StreamlitClient` — реализация | ✅ РЕАЛИЗОВАНО | `src/llm_client/ui/streamlit_client.py` | Stateful-состояние под префиксом `streamlit_client_`, chat_input key per session, factory через `get_ui_client()`. Для `stream_token` выбран альтернативный вариант из промпта: буфер + `st.empty()` placeholder (не `st.write_stream`); основной поток стрима идёт через `render_streaming_fragment`. |
++| 8. Миграция UI-кода на UIClient | 🟡 ЧАСТИЧНО | `app.py` (всё через `client.*`), `render.py`, README `src/llm_client/ui/README.md` | Sidebar и status остаются напрямую с маркером `# Streamlit-specific, not in UIClient interface.` — по промпту. DoD-grep формально даёт **2** строки вместо 0: `st.download_button` в `render.py:108,117` без маркера в той же строке (render.py — Streamlit-хелпер, вызываемый из `StreamlitClient`). PII-бейдж вызывается из `render_message`/`update_pii_badge`, не из `app.py`. |
++| 9. `@st.fragment` для chat stream | 🟡 ЧАСТИЧНО | `streamlit_client.py` (`render_streaming_fragment` — весь цикл стрима внутри `@st.fragment`), `client.py` | Стриминг реально изолирован (sidebar-клики не прерывают). Но `render_chat_fragment` (фрагмент истории чата, п.1 задачи промпта) реализован и **не используется** — `app.py` рендерит историю напрямую через `client.render_message` вне фрагмента. |
++| 10. `@st.fragment` для sidebar history | ❌ НЕ НАЙДЕНО | `sidebar.py` | `render_sidebar_fragment` / `@st.fragment` в `sidebar.py` отсутствуют; `render_sidebar()` — обычная функция. Фрагментная изоляция sidebar не реализована (влияет на критерий §13.4 и бенчмарк промпта 11). |
++| 11. Latency-бенчмарк fragments | 🟡 ЧАСТИЧНО | `scripts/ui_latency_benchmark.py`, `scripts/ui_latency_report.json` | Скрипт реализован (Playwright Chrome headless, mock agent-service, `UI3_ENABLED`, `UI3_FPS_THRESHOLD`, JSON-отчёт). Отклонения: (а) `UI3_ENABLED` читается только скриптом — `src/` нигде не ветвит fragments, baseline-режим фактически идентичен фрагментному; (б) nightly CI job не настроен (в `.github/workflows` нет упоминаний бенчмарка), метрика `llm_client_ui_token_fps` в Prometheus не пушится; (в) README `src/llm_client/ui/` не ссылается на отчёт; (г) текущий отчёт: `ratio 0.99`, `decision: "rejected"` — по критерию BACKLOG §6.2 фрагменты подлежат откату (откат не выполнен). |
++
++Дополнительно реализовано в коде сверх промптов 1–11: `auto_cancel.py` (UI-watcher C-5: `visibilitychange`/`pagehide`/`beforeunload` с debounce 5 с, `sendBeacon`, кнопка Stop через `render_stop_button`; тесты `tests/unit/test_auto_cancel_ui.py`), tool-превью G-1..G-3 (`tool_call`/`tool_result`/`retrieved_docs` в `chat.py`, панели RAG-цитат и web_search результатов в `render.py`), settings-панель G-4 (`render_settings_panel`: tools_enabled, retrieval_strategy, reranker, top_k, max_results, router_policy, tool_calling_mode, mcp_server_enabled — передаётся в POST `/chat`).
++
++---
++
+ ## 0. Как пользоваться
+ 
+ 11 промптов, сквозная нумерация 1–11. Зависимости:
+@@ -663,3 +685,4 @@ Definition of Done:
+ |---|---|---|
+ | 1.0.0 | 2026-09-23 | Initial draft (длинные промпты с U0-1..U3-3 нумерацией). |
+ | 1.1.0 | 2026-09-23 | Промпты сокращены до существенного (контекст + задача + DoD + антипаттерны + связи). Сквозная нумерация 1-11 вместо U0-1/U1-1..U1-4/U2-1..U2-3/U3-1..U3-3. |
++| 1.2.0 | 2026-12-06 | Аудит (2026-12-06, попромптная сверка промптов 1-11 с исходным кодом): добавлен §0.1 «Статус реализации», версия 1.1.0 → 1.2.0. |
+-- 
+2.47.3
