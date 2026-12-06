@@ -11,7 +11,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from llm_client.agent.service import app
-from llm_client.security.pii_detector import PIIEntity, PIIDetectionResult, PIIDetector
+from llm_client.security.pii_detector import PIIDetectionResult, PIIDetector, PIIEntity
 
 
 @pytest.mark.asyncio
