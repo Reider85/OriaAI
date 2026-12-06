@@ -8,7 +8,7 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 
 from llm_client.agent.service import app
 from llm_client.security.pii_detector import PIIDetector
@@ -102,7 +102,9 @@ async def test_message_persistence_full_flow():
         message = "My name is John and my email is john@test.com"
 
         # Create client and make request
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
             response = await client.post(
                 f"/sessions/{session_id}/chat",
                 json={"message": message, "user_id": user_id},
@@ -218,7 +220,9 @@ async def test_pii_metadata_disabled():
         user_id = "test_user"
         message = "My name is John"
 
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
             response = await client.post(
                 f"/sessions/{session_id}/chat",
                 json={"message": message, "user_id": user_id},
@@ -320,7 +324,9 @@ async def test_tool_message_persistence():
         user_id = "test_user"
         message = "Search for something"
 
-        async with AsyncClient(app=app, base_url="http://test") as client:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
             response = await client.post(
                 f"/sessions/{session_id}/chat",
                 json={"message": message, "user_id": user_id},
