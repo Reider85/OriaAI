@@ -64,14 +64,14 @@ class TestBM25IndexIntegration:
             )
 
             assert result is not None
-            assert result["id"] == uuid.UUID(doc.id)
+            assert result["id"] == doc.id
             assert result["content"] == doc.content
             meta = result["metadata"]
             if isinstance(meta, str):
                 import json
 
                 meta = json.loads(meta)
-            assert meta == doc.metadata
+            assert meta == doc.meta
             assert result["search_vector"] is not None
             assert "test" in str(result["search_vector"]).lower()
 

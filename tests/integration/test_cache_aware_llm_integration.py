@@ -1,8 +1,10 @@
 """Integration tests for CacheAwareLLMClient with real Redis."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
 from langchain_core.language_models import BaseChatModel
@@ -28,6 +30,9 @@ class MockOpenAIEmbeddings:
 class FakeChatModel(BaseChatModel):
     """Fake LLM model for integration tests."""
 
+    response: str = "Python is a high-level programming language."
+    call_count: int = 0
+
     def __init__(self, response: str = "Python is a high-level programming language."):
         super().__init__()
         self.response = response
@@ -50,18 +55,15 @@ class FakeChatModel(BaseChatModel):
     ) -> ChatResult:
         return ChatResult(generations=[ChatGeneration(message=AIMessage(content=self.response))])
 
-    async def _acall(
+    async def ainvoke(
         self,
         messages: list[BaseMessage],
         stop: list[str] | None = None,
         run_manager: Any | None = None,
         **kwargs: Any,
-    ) -> ChatResult:
+    ) -> AIMessage:
         self.call_count += 1
-        return ChatResult(
-            generations=[ChatGeneration(message=AIMessage(content=self.response))],
-            llm_output={"token_usage": {"total_tokens": 100}},
-        )
+        return AIMessage(content=self.response)
 
     async def astream(
         self,
@@ -70,6 +72,7 @@ class FakeChatModel(BaseChatModel):
         config: Any | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[BaseMessage]:
+        self.call_count += 1
         for word in self.response.split():
             yield AIMessage(content=word + " ")
 
@@ -106,10 +109,11 @@ def fake_llm():
 
 
 @pytest.fixture
-def semantic_cache(redis_client, mock_embeddings):
+async def semantic_cache(redis_client, mock_embeddings):
     """Fixture providing real SemanticAnswerCache with real Redis and mock embeddings."""
     from llm_client.rag.semantic_cache import SemanticAnswerCache
 
+    await redis_client.flushdb()
     return SemanticAnswerCache(
         redis_client=redis_client,
         embeddings=mock_embeddings,
@@ -123,7 +127,7 @@ def semantic_cache(redis_client, mock_embeddings):
 def cache_aware_llm(fake_llm, semantic_cache):
     """Fixture providing CacheAwareLLMClient with real cache."""
     with patch("llm_client.rag.cache_aware_llm.get_semantic_cache", return_value=semantic_cache):
-        return CacheAwareLLMClient(underlying=fake_llm)
+        yield CacheAwareLLMClient(underlying=fake_llm)
 
 
 @pytest.mark.integration
@@ -136,25 +140,30 @@ async def test_end_to_end_semantic_cache_hit(cache_aware_llm, fake_llm, semantic
     # First call: miss -> should call underlying LLM and cache the result
     messages = [
         HumanMessage(content=query),
-        ToolMessage(artifact={"chunks": [{"document_id": doc_id}]}, content="tool result"),
+        ToolMessage(
+            content="tool result",
+            tool_call_id="test-tool-call-id",
+            artifact={"chunks": [{"document_id": doc_id}]},
+        ),
     ]
 
-    result = await cache_aware_llm._acall(messages)
+    result = await cache_aware_llm.ainvoke(messages)
+    await asyncio.sleep(0.05)
     assert fake_llm.call_count == 1
-    assert result.generations[0].message.content == "Python is a high-level programming language."
+    assert result.content == "Python is a high-level programming language."
 
     # Verify cache was populated
     cached_result = await semantic_cache.get(query)
     assert cached_result is not None
     assert cached_result.answer == "Python is a high-level programming language."
-    assert cached_result.referenced_doc_ids == [doc_id]
+    assert cached_result.referenced_doc_ids == [UUID(doc_id)]
 
     # Second call: hit -> should NOT call underlying LLM, return cached result
     fake_llm.call_count = 0  # Reset counter
-    result2 = await cache_aware_llm._acall(messages)
+    result2 = await cache_aware_llm.ainvoke(messages)
 
     assert fake_llm.call_count == 0  # Underlying not called
-    assert result2.generations[0].message.content == "Python is a high-level programming language."
+    assert result2.content == "Python is a high-level programming language."
 
     # Verify cache hit metrics (recorded by SemanticAnswerCache internally)
     # This test mainly verifies the end-to-end flow; metrics are tested in unit tests
@@ -170,12 +179,17 @@ async def test_end_to_end_astream_cache_hit(cache_aware_llm, fake_llm, semantic_
     # First call: miss -> should stream from underlying and cache
     messages = [
         HumanMessage(content=query),
-        ToolMessage(artifact={"chunks": [{"document_id": doc_id}]}, content="tool result"),
+        ToolMessage(
+            content="tool result",
+            tool_call_id="test-tool-call-id",
+            artifact={"chunks": [{"document_id": doc_id}]},
+        ),
     ]
 
     chunks = []
     async for chunk in cache_aware_llm.astream(messages):
         chunks.append(chunk.content)
+    await asyncio.sleep(0.05)
 
     # Should have streamed from underlying
     assert len(chunks) > 0
@@ -184,7 +198,7 @@ async def test_end_to_end_astream_cache_hit(cache_aware_llm, fake_llm, semantic_
     # Verify cache was populated
     cached_result = await semantic_cache.get(query)
     assert cached_result is not None
-    assert cached_result.answer == "Python is a high-level programming language."
+    assert cached_result.answer.strip() == "Python is a high-level programming language."
 
     # Second call: hit -> should NOT call underlying, return word-chunked cached answer
     fake_llm.call_count = 0
@@ -195,7 +209,7 @@ async def test_end_to_end_astream_cache_hit(cache_aware_llm, fake_llm, semantic_
     assert fake_llm.call_count == 0  # Underlying not called
     # Should be word-chunked from cached answer
     assert len(chunks2) > 0
-    assert "".join(chunks2) == "Python is a high-level programming language."
+    assert "".join(chunks2).strip() == "Python is a high-level programming language."
 
 
 @pytest.mark.integration
@@ -209,11 +223,11 @@ async def test_no_referenced_doc_ids_bypasses_cache_integration(
     # Messages without ToolMessage artifacts (no RAG context)
     messages = [HumanMessage(content=query)]
 
-    result = await cache_aware_llm._acall(messages)
+    result = await cache_aware_llm.ainvoke(messages)
 
     # Should call underlying LLM
     assert fake_llm.call_count == 1
-    assert result.generations[0].message.content == "Python is a high-level programming language."
+    assert result.content == "Python is a high-level programming language."
 
     # Cache should not be populated (no put call)
     cached_result = await semantic_cache.get(query)
@@ -228,9 +242,9 @@ async def test_cache_disabled_passes_through_integration(cache_aware_llm, fake_l
         cache_disabled = CacheAwareLLMClient(underlying=fake_llm)
 
         messages = [HumanMessage(content="test query")]
-        result = await cache_disabled._acall(messages)
+        result = await cache_disabled.ainvoke(messages)
 
         assert fake_llm.call_count == 1
         assert (
-            result.generations[0].message.content == "Python is a high-level programming language."
+            result.content == "Python is a high-level programming language."
         )

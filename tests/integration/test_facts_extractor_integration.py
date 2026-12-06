@@ -5,7 +5,7 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -41,18 +41,21 @@ class TestFactsExtractorIntegration:
         """Mock embeddings that return fixed vector."""
         embeddings = MagicMock()
         embeddings.aembed_documents = AsyncMock(
-            return_value=[[0.1] * 1536]  # Fixed 1536-dim vector
+            side_effect=lambda texts: [[0.1] * 1536 for _ in texts]
         )
         return embeddings
 
     @pytest.fixture
-    def document(self):
-        """Create test document."""
+    async def document(self, engine):
+        """Create test document with a matching users row."""
+        user_id = str(uuid.uuid4())
+        async with engine.begin() as conn:
+            await conn.execute(text("INSERT INTO users (id) VALUES (:id)"), {"id": user_id})
         return Document(
             id=uuid.uuid4(),
-            user_id="test-user",
+            user_id=user_id,
             source_type="file",
-            content_hash="test-hash",
+            content_hash=f"test-hash-{uuid.uuid4()}",
             content="Python is a high-level programming language created by Guido van Rossum in 1991.",
             meta={"title": "Python Programming", "page": 1},
         )
@@ -177,13 +180,18 @@ class TestFactsExtractorIntegration:
             assert len(count) == 1  # Only the original fact
 
     @pytest.mark.asyncio
-    async def test_extract_handles_empty_content(self, async_session, mock_llm, mock_embeddings):
+    async def test_extract_handles_empty_content(
+        self, engine, async_session, mock_llm, mock_embeddings
+    ):
         """Test that empty content is handled gracefully."""
+        user_id = str(uuid.uuid4())
+        async with engine.begin() as conn:
+            await conn.execute(text("INSERT INTO users (id) VALUES (:id)"), {"id": user_id})
         empty_doc = Document(
             id=uuid.uuid4(),
-            user_id="test-user",
+            user_id=user_id,
             source_type="file",
-            content_hash="empty-hash",
+            content_hash=f"empty-hash-{uuid.uuid4()}",
             content="",
             meta={},
         )

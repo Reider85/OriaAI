@@ -1,18 +1,22 @@
 """Integration tests for documents_facts migration (Phase 3 A-3)."""
 
+import asyncio
+import json
 import uuid
 from pathlib import Path
 
+import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import selectinload
 
 from llm_client.rag.indexing.models import Base, Document, DocumentFact
 
 
-@pytest.fixture(scope="class")
+@pytest.fixture
 def alembic_config(database_url):
     """Alembic config for testing migrations."""
     # Path to alembic.ini
@@ -27,13 +31,25 @@ def alembic_config(database_url):
     return config
 
 
-@pytest.fixture(scope="class")
-def sync_engine(database_url):
-    """Synchronous SQLAlchemy engine for ORM tests."""
-    url = database_url.replace("postgresql+asyncpg://", "postgresql://")
-    engine = create_engine(url)
+@pytest.fixture
+async def async_engine(database_url):
+    """Async SQLAlchemy engine for ORM tests."""
+    url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    engine = create_async_engine(url)
     yield engine
-    engine.dispose()
+    await engine.dispose()
+
+
+def _current_revision(database_url: str) -> str | None:
+    async def read() -> str | None:
+        url = database_url.replace("postgresql+asyncpg://", "postgresql://")
+        conn = await asyncpg.connect(url)
+        try:
+            return await conn.fetchval("SELECT version_num FROM alembic_version")
+        finally:
+            await conn.close()
+
+    return asyncio.run(read())
 
 
 @pytest.mark.integration
@@ -153,21 +169,21 @@ class TestDocumentsFactsMigration:
         command.upgrade(alembic_config, "head")
 
         # Test current revision
-        current = command.current(alembic_config)
+        current = _current_revision(database_url)
         assert current == "009", f"Current revision should be 009, got {current}"
 
         # Test downgrade to 008
         command.downgrade(alembic_config, "008")
 
         # Test current revision after downgrade
-        current = command.current(alembic_config)
+        current = _current_revision(database_url)
         assert current == "008", f"Current revision should be 008 after downgrade, got {current}"
 
         # Test upgrade back to head
         command.upgrade(alembic_config, "head")
 
         # Final check
-        current = command.current(alembic_config)
+        current = _current_revision(database_url)
         assert current == "009", f"Current revision should be 009 after re-upgrade, got {current}"
 
     @pytest.mark.asyncio
@@ -184,10 +200,11 @@ class TestDocumentsFactsMigration:
             await conn.execute(
                 """
                 INSERT INTO documents (id, user_id, source_type, content_hash, content)
-                VALUES ($1, $2, 'test', 'hash', 'content')
+                VALUES ($1, $2, 'test', $3, 'content')
                 """,
                 doc_id,
                 user_id,
+                f"hash-{doc_id}",
             )
 
             # Create a fact for this document
@@ -221,27 +238,32 @@ class TestDocumentsFactsMigration:
 
         await pool.close()
 
-    def test_orm_roundtrip_with_session(self, sync_engine):
+    @pytest.mark.asyncio
+    async def test_orm_roundtrip_with_session(self, async_engine):
         """Test ORM model roundtrip: insert via ORM, read via ORM."""
-        # Create tables
-        Base.metadata.create_all(sync_engine)
-
-        # Create session
-        Session = sessionmaker(bind=sync_engine)
-        session = Session()
-
-        try:
-            # Create document first
-            doc = Document(
-                user_id=str(uuid.uuid4()),
-                source_type="test",
-                content="Test document content",
-                meta={"title": "Test Document"},
+        user_id = str(uuid.uuid4())
+        doc_id = str(uuid.uuid4())
+        async with async_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            await conn.execute(text("INSERT INTO users (id) VALUES (:id)"), {"id": user_id})
+            await conn.execute(
+                text("""
+                    INSERT INTO documents (id, user_id, source_type, content_hash, content, metadata)
+                    VALUES (CAST(:id AS uuid), CAST(:user_id AS uuid), 'test', :hash, :content, :meta)
+                """),
+                {
+                    "id": doc_id,
+                    "user_id": user_id,
+                    "hash": f"hash-{doc_id}",
+                    "content": "Test document content",
+                    "meta": json.dumps({"title": "Test Document"}),
+                },
             )
-            session.add(doc)
-            session.commit()
 
-            # Insert fact via ORM
+        Session = async_sessionmaker(async_engine, expire_on_commit=False)
+        async with Session() as session:
+            doc = await session.get(Document, uuid.UUID(doc_id))
+
             fact = DocumentFact(
                 document_id=doc.id,
                 fact_text="This is a test fact extracted from the document.",
@@ -249,14 +271,15 @@ class TestDocumentsFactsMigration:
                 extractor_model="gpt-4o-mini",
             )
             session.add(fact)
-            session.commit()
+            await session.commit()
+            await session.refresh(fact)
 
-            # Add embedding
-            fact.fact_embedding = [0.1] * 1536  # 1536-dimensional vector
-            session.commit()
+            fact.fact_embedding = [0.1] * 1536
+            await session.commit()
 
-            # Read fact back via ORM
-            retrieved_fact = session.query(DocumentFact).filter_by(id=fact.id).first()
+            retrieved_fact = await session.get(
+                DocumentFact, fact.id, options=[selectinload(DocumentFact.document)]
+            )
 
             assert retrieved_fact is not None
             assert retrieved_fact.fact_text == fact.fact_text
@@ -264,44 +287,48 @@ class TestDocumentsFactsMigration:
             assert retrieved_fact.extractor_model == "gpt-4o-mini"
             assert retrieved_fact.extracted_at is not None
 
-            # Verify embedding
             assert retrieved_fact.fact_embedding is not None
             assert len(retrieved_fact.fact_embedding) == 1536
             assert retrieved_fact.fact_embedding[0] == 0.1
 
-            # Verify relationship
             assert retrieved_fact.document.id == doc.id
             assert retrieved_fact.document.meta == {"title": "Test Document"}
 
-            # Test cascade delete
-            session.delete(doc)
-            session.commit()
+            await session.delete(doc)
+            await session.commit()
+            assert await session.get(DocumentFact, fact.id) is None, "Fact should be cascade-deleted"
 
-            # Verify fact is deleted
-            deleted_fact = session.query(DocumentFact).filter_by(id=fact.id).first()
-            assert deleted_fact is None, "Fact should be cascade-deleted"
+        async with async_engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM documents WHERE id = :id"), {"id": doc_id}
+            )
+            await conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
 
-        finally:
-            session.close()
-            # Clean up tables
-            Base.metadata.drop_all(sync_engine)
-
-    def test_orm_fact_embedding_vector_type(self, sync_engine):
+    @pytest.mark.asyncio
+    async def test_orm_fact_embedding_vector_type(self, async_engine):
         """Test that fact_embedding is properly stored as vector type."""
-        # Create tables
-        Base.metadata.create_all(sync_engine)
+        user_id = str(uuid.uuid4())
+        doc_id = str(uuid.uuid4())
+        async with async_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+            await conn.execute(text("INSERT INTO users (id) VALUES (:id)"), {"id": user_id})
+            await conn.execute(
+                text("""
+                    INSERT INTO documents (id, user_id, source_type, content_hash, content)
+                    VALUES (CAST(:id AS uuid), CAST(:user_id AS uuid), 'test', :hash, :content)
+                """),
+                {
+                    "id": doc_id,
+                    "user_id": user_id,
+                    "hash": f"hash-{doc_id}",
+                    "content": "Test content",
+                },
+            )
 
-        # Create session
-        Session = sessionmaker(bind=sync_engine)
-        session = Session()
+        Session = async_sessionmaker(async_engine, expire_on_commit=False)
+        async with Session() as session:
+            doc = await session.get(Document, uuid.UUID(doc_id))
 
-        try:
-            # Create document
-            doc = Document(user_id=str(uuid.uuid4()), source_type="test", content="Test content")
-            session.add(doc)
-            session.commit()
-
-            # Create fact with embedding
             fact = DocumentFact(
                 document_id=doc.id,
                 fact_text="Test fact",
@@ -310,17 +337,17 @@ class TestDocumentsFactsMigration:
                 fact_embedding=[0.5] * 1536,
             )
             session.add(fact)
-            session.commit()
+            await session.commit()
+            await session.refresh(fact)
 
-            # Verify embedding is stored as vector
-            # Note: This tests ORM behavior, not actual vector storage format
-            # The vector storage format is tested in test_hnsw_index_exists
             assert fact.fact_embedding is not None
             assert len(fact.fact_embedding) == 1536
 
-        finally:
-            session.close()
-            Base.metadata.drop_all(sync_engine)
+        async with async_engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM documents WHERE id = :id"), {"id": doc_id}
+            )
+            await conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
 
     @pytest.mark.asyncio
     async def test_migration_downgrade_and_reupgrade(self, alembic_config, database_url):
@@ -336,10 +363,11 @@ class TestDocumentsFactsMigration:
             await conn.execute(
                 """
                 INSERT INTO documents (id, user_id, source_type, content_hash, content)
-                VALUES ($1, $2, 'test', 'hash', 'content')
+                VALUES ($1, $2, 'test', $3, 'content')
                 """,
                 doc_id,
                 user_id,
+                f"hash-{doc_id}",
             )
 
             fact_id = str(uuid.uuid4())
@@ -353,7 +381,7 @@ class TestDocumentsFactsMigration:
             )
 
             # Use alembic to downgrade (not raw SQL)
-            command.downgrade(alembic_config, "008")
+            await asyncio.to_thread(command.downgrade, alembic_config, "008")
 
             # Verify table is gone
             result = await conn.fetchrow(
@@ -362,7 +390,7 @@ class TestDocumentsFactsMigration:
             assert result is None, "documents_facts table still exists after downgrade"
 
             # Use alembic to reupgrade
-            command.upgrade(alembic_config, "head")
+            await asyncio.to_thread(command.upgrade, alembic_config, "head")
 
             # Verify table and indexes are back
             result = await conn.fetchrow(

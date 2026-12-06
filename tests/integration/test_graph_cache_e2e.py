@@ -1,10 +1,10 @@
 """Integration tests for B-5 Pipeline integration: end-to-end graph + semantic cache."""
 
+import asyncio
 import json
 from unittest.mock import AsyncMock
 
 import pytest
-from langchain_core.language_models import FakeListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from llm_client.agent.graph import build_agent_graph
@@ -21,7 +21,7 @@ class MockOpenAIEmbeddings:
         }
 
     async def aembed_query(self, query: str) -> list[float]:
-        return self.vector_db.get(query, [0.0] * 1536)
+        return self.vector_db.get(query.lower().rstrip("?"), [0.0] * 1536)
 
 
 @pytest.fixture
@@ -38,6 +38,7 @@ async def real_semantic_cache():
         # Try to connect to Redis DB 2
         client = aioredis.from_url(settings.redis_semantic_cache_url, decode_responses=False)
         await client.ping()
+        await client.flushdb()
         yield SemanticAnswerCache(
             redis_client=client,
             embeddings=mock_embeddings,
@@ -51,10 +52,33 @@ async def real_semantic_cache():
         pytest.skip("Redis not available for semantic cache integration test")
 
 
+class PlainFakeLLM:
+    _llm_type = "fake"
+
+    def __init__(self):
+        self._identifying_params = {"model_name": "fake"}
+        self.ainvoke = AsyncMock()
+        self.astream = AsyncMock()
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+
+@pytest.fixture
+def fake_llm():
+    return PlainFakeLLM()
+
+
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_end_to_end_graph_semantic_cache_miss_then_hit(fake_llm, real_semantic_cache):
+async def test_end_to_end_graph_semantic_cache_miss_then_hit(
+    fake_llm, real_semantic_cache, monkeypatch
+):
     """Test end-to-end semantic cache with real Redis - miss then hit scenario."""
+    monkeypatch.setattr(
+        "llm_client.rag.cache_aware_llm.get_semantic_cache", lambda: real_semantic_cache
+    )
+
     # Mock the underlying LLM
     fake_llm.ainvoke = AsyncMock(
         return_value=AIMessage(content="Python is a high-level programming language")
@@ -98,6 +122,7 @@ async def test_end_to_end_graph_semantic_cache_miss_then_hit(fake_llm, real_sema
 
     # Verify underlying LLM was called in first run
     fake_llm.ainvoke.assert_called_once()
+    await asyncio.sleep(0.1)
 
     # Second run: HIT (with fresh graph to simulate new session)
     fake_llm.ainvoke.reset_mock()
@@ -141,9 +166,12 @@ async def test_end_to_end_graph_semantic_cache_miss_then_hit(fake_llm, real_sema
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_graph_semantic_cache_with_tools():
+async def test_graph_semantic_cache_with_tools(real_semantic_cache, monkeypatch):
     """Test semantic cache integration with tools."""
-    fake_llm = FakeListChatModel(responses=["I'll help you with that task"])
+    monkeypatch.setattr(
+        "llm_client.rag.cache_aware_llm.get_semantic_cache", lambda: real_semantic_cache
+    )
+    fake_llm = PlainFakeLLM()
 
     # Mock the underlying LLM to return tool calls
     fake_llm.ainvoke = AsyncMock(
@@ -154,7 +182,13 @@ async def test_graph_semantic_cache_with_tools():
     )
 
     # Mock tool execution
-    mock_tool = AsyncMock(return_value="Export completed")
+    class MockTool:
+        name = "file_export"
+
+        def __init__(self):
+            self.ainvoke = AsyncMock(return_value="Export completed")
+
+    mock_tool = MockTool()
 
     # Build graph with semantic cache and tools
     graph = build_agent_graph(fake_llm, tools=[mock_tool], use_semantic_cache=True)
@@ -188,7 +222,7 @@ async def test_graph_semantic_cache_with_tools():
         result.update(chunk)
 
     # Verify tool was executed
-    assert mock_tool.called
+    assert mock_tool.ainvoke.called
 
     # Verify final answer contains tool result
     assert "final_answer" in result
@@ -197,9 +231,12 @@ async def test_graph_semantic_cache_with_tools():
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_graph_semantic_cache_bypass_without_documents():
+async def test_graph_semantic_cache_bypass_without_documents(real_semantic_cache, monkeypatch):
     """Test that cache is bypassed when no document references."""
-    fake_llm = FakeListChatModel(responses=["The weather is sunny"])
+    monkeypatch.setattr(
+        "llm_client.rag.cache_aware_llm.get_semantic_cache", lambda: real_semantic_cache
+    )
+    fake_llm = PlainFakeLLM()
 
     # Track LLM calls
     fake_llm.ainvoke = AsyncMock(return_value=AIMessage(content="The weather is sunny"))
@@ -228,15 +265,12 @@ async def test_graph_semantic_cache_bypass_without_documents():
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_graph_semantic_cache_multiple_queries():
+async def test_graph_semantic_cache_multiple_queries(real_semantic_cache, monkeypatch):
     """Test semantic cache with multiple different queries."""
-    fake_llm = FakeListChatModel(
-        responses=[
-            "Python is a programming language",
-            "Java is a programming language",
-            "JavaScript is a programming language",
-        ]
+    monkeypatch.setattr(
+        "llm_client.rag.cache_aware_llm.get_semantic_cache", lambda: real_semantic_cache
     )
+    fake_llm = PlainFakeLLM()
 
     # Track LLM calls
     fake_llm.ainvoke = AsyncMock(

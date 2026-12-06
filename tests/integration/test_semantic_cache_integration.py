@@ -1,7 +1,10 @@
 """Integration tests for SemanticAnswerCache with real Redis."""
 
 import asyncio
+import hashlib
+from uuid import UUID
 
+import numpy as np
 import pytest
 
 from llm_client.rag.semantic_cache import SemanticAnswerCache, get_semantic_cache
@@ -18,7 +21,10 @@ class MockOpenAIEmbeddings:
         }
 
     async def aembed_query(self, query: str) -> list[float]:
-        return self.vector_db.get(query, [0.0] * 1536)
+        if query in self.vector_db:
+            return self.vector_db[query]
+        seed = int(hashlib.sha256(query.encode()).hexdigest()[:8], 16)
+        return np.random.default_rng(seed).standard_normal(1536).tolist()
 
 
 @pytest.fixture
@@ -35,6 +41,7 @@ async def redis_client():
     try:
         # Test connection
         await client.ping()
+        await client.flushdb()
         yield client
     except (RedisConnectionError, OSError) as e:
         pytest.skip(f"Redis not available at {redis_url}: {e}")
@@ -79,7 +86,7 @@ async def test_end_to_end_semantic_cache_hit(semantic_cache):
     result = await semantic_cache.get("what is python")
     assert result is not None
     assert result.answer == "Python is a high-level programming language known for its simplicity."
-    assert result.referenced_doc_ids == [doc_id]
+    assert result.referenced_doc_ids == [UUID(doc_id)]
     assert result.model == "gpt-4o-mini"
     assert result.token_count == 50
     assert result.similarity_score >= 0.99
@@ -104,7 +111,7 @@ async def test_end_to_end_semantic_cache_paraphrase_hit(semantic_cache):
     result = await semantic_cache.get("what is the python language")
     assert result is not None
     assert result.answer == "Python is a programming language that emphasizes code readability."
-    assert result.referenced_doc_ids == [doc_id]
+    assert result.referenced_doc_ids == [UUID(doc_id)]
     assert result.similarity_score > 0.92  # semantic hit, not exact
     assert result.similarity_score < 1.0
 
@@ -127,11 +134,12 @@ async def test_end_to_end_semantic_cache_miss(semantic_cache):
 async def test_end_to_end_cache_mark_stale(semantic_cache):
     """Test end-to-end mark_stale with real Redis."""
     doc_id = "123e4567-e89b-12d3-a456-426614174003"
+    other_doc_id = "123e4567-e89b-12d3-a456-426614174005"
 
     # Put multiple queries referencing the same doc
     await semantic_cache.put("query1", "Answer 1", [doc_id], "gpt-4o-mini", 100)
-    await semantic_cache.put("query2", "Answer 2", [doc_id, "other-doc"], "gpt-4o-mini", 150)
-    await semantic_cache.put("query3", "Answer 3", ["other-doc"], "gpt-4o-mini", 200)
+    await semantic_cache.put("query2", "Answer 2", [doc_id, other_doc_id], "gpt-4o-mini", 150)
+    await semantic_cache.put("query3", "Answer 3", [other_doc_id], "gpt-4o-mini", 200)
 
     # Mark doc_id as stale
     stale_count = await semantic_cache.mark_stale(doc_id)

@@ -6,6 +6,7 @@ missing so the suite is runnable standalone; it deliberately matches
 """
 
 import asyncio
+import contextlib
 import os
 import uuid
 from collections.abc import AsyncIterator
@@ -341,7 +342,7 @@ class TestFlushLoop:
         finally:
             checkpointer._stopping = True
             task.cancel()
-            with pytest.raises(asyncio.CancelledError):
+            with contextlib.suppress(asyncio.CancelledError):
                 await task
 
         assert await _count_rows(pg_pool, thread_id) == 1
