@@ -41,6 +41,12 @@ async def redis_client():
 
 
 @pytest.fixture
+def invalidator(semantic_cache):
+    with patch("llm_client.rag.cache_invalidator.get_semantic_cache", return_value=semantic_cache):
+        yield get_cache_invalidator()
+
+
+@pytest.fixture
 def mock_embeddings():
     """Deterministic embeddings for testing."""
     return DeterministicEmbeddings()
@@ -59,7 +65,7 @@ def semantic_cache(redis_client, mock_embeddings):
 
 
 @pytest.mark.asyncio
-async def test_end_to_end_invalidation_stale_answers(semantic_cache):
+async def test_end_to_end_invalidation_stale_answers(semantic_cache, invalidator):
     """Test that invalidation marks cached answers as stale."""
     doc_id1 = uuid4()
     doc_id2 = uuid4()
@@ -83,7 +89,6 @@ async def test_end_to_end_invalidation_stale_answers(semantic_cache):
     assert result2 is not None
 
     # Invalidate doc_id1
-    invalidator = get_cache_invalidator()
     count = await invalidator.invalidate_doc(doc_id1)
     assert count == 1
 
@@ -97,7 +102,7 @@ async def test_end_to_end_invalidation_stale_answers(semantic_cache):
 
 
 @pytest.mark.asyncio
-async def test_end_to_end_invalidation_batch(semantic_cache):
+async def test_end_to_end_invalidation_batch(semantic_cache, invalidator):
     """Test batch invalidation of multiple documents."""
     doc1 = uuid4()
     doc2 = uuid4()
@@ -114,7 +119,6 @@ async def test_end_to_end_invalidation_batch(semantic_cache):
     assert await semantic_cache.get("Query 3") is not None
 
     # Batch invalidate doc1 and doc2
-    invalidator = get_cache_invalidator()
     total = await invalidator.invalidate_batch([doc1, doc2])
     assert total == 2  # Query1 (1 doc), Query2 (2 docs) = 3, but Query2 references doc2 only
 
@@ -132,7 +136,7 @@ async def test_end_to_end_invalidation_batch(semantic_cache):
 
 
 @pytest.mark.asyncio
-async def test_invalidate_doc_returns_zero_if_no_entries(semantic_cache):
+async def test_invalidate_doc_returns_zero_if_no_entries(semantic_cache, invalidator):
     """Test invalidate_doc returns 0 when no cached entries reference the document."""
     doc_id = uuid4()
 
@@ -140,7 +144,6 @@ async def test_invalidate_doc_returns_zero_if_no_entries(semantic_cache):
     other_doc_id = uuid4()
     await semantic_cache.put("Other query", "Other answer", [other_doc_id], "gpt-4o-mini", 100)
 
-    invalidator = get_cache_invalidator()
     count = await invalidator.invalidate_doc(doc_id)
 
     assert count == 0
@@ -150,17 +153,17 @@ async def test_invalidate_doc_returns_zero_if_no_entries(semantic_cache):
 async def test_invalidate_when_cache_disabled():
     """Test that invalidate handles disabled cache gracefully."""
     # This test doesn't need a real semantic_cache fixture
-    invalidator = get_cache_invalidator()
     doc_id = uuid4()
 
     # The cache should be disabled in test environment or we can mock it
+    invalidator = get_cache_invalidator()
     with patch("llm_client.rag.cache_invalidator.get_semantic_cache", return_value=None):
         count = await invalidator.invalidate_doc(doc_id)
         assert count == 0
 
 
 @pytest.mark.asyncio
-async def test_metrics_integration(semantic_cache):
+async def test_metrics_integration(semantic_cache, invalidator):
     """Test that stale answers increment the correct metric."""
     from llm_client.observability.llm_metrics import get_cache_hit_counts
 
@@ -176,7 +179,6 @@ async def test_metrics_integration(semantic_cache):
     assert result is not None
 
     # Invalidate
-    invalidator = get_cache_invalidator()
     await invalidator.invalidate_doc(doc_id)
 
     # Get again (should be stale)
