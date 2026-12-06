@@ -72,6 +72,16 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: llm_client
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d llm_client"
+          --health-interval 10s --health-timeout 5s --health-retries 5
       minio:
         image: bitnamilegacy/minio:2025.7.23-debian-12-r5
         env:
@@ -120,6 +130,10 @@ jobs:
               mc ilm rule add local/llm-client-files --expire-days 30
               mc ls local/
             '
+      - name: Apply database migrations
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
+        run: alembic upgrade head
       - name: Integration tests (F-3 parity on dev MinIO + B-1 infra)
         run: pytest tests/integration --maxfail=1
 
@@ -148,6 +162,16 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: llm_client
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d llm_client"
+          --health-interval 10s --health-timeout 5s --health-retries 5
       minio:
         image: bitnamilegacy/minio:2025.7.23-debian-12-r5
         env:
@@ -221,6 +245,10 @@ jobs:
           PY
       - name: Forensic e2e test
         run: pytest tests/integration/test_forensic_stream_e2e.py -v --tb=short
+      - name: Apply database migrations
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
+        run: alembic upgrade head
       - name: Integration tests with forensic enabled
         run: pytest tests/integration -m integration --maxfail=1
 
