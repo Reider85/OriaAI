@@ -11,7 +11,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from llm_client.agent.service import app
-from llm_client.security.pii_detector import PIIDetector
+from llm_client.security.pii_detector import PIIEntity, PIIDetectionResult, PIIDetector
 
 
 @pytest.mark.asyncio
@@ -78,6 +78,9 @@ async def test_message_persistence_full_flow():
     # Mock LLM provider
     mock_llm = AsyncMock()
     mock_llm.return_value = "Mock response"
+    detection_result = PIIDetectionResult(
+        score=0.9, entities=[PIIEntity(type="EMAIL_ADDRESS", start=27, end=42)]
+    )
 
     # Patch dependencies in the app
     app.state.pg_pool = mock_pool
@@ -95,6 +98,10 @@ async def test_message_persistence_full_flow():
         patch("llm_client.agent.service.build_agent_graph", return_value=mock_graph),
         patch("llm_client.agent.service.resolve_tools", return_value=[]),
         patch("llm_client.agent.service.IterationMonitor", return_value=MagicMock()),
+        patch(
+            "llm_client.security.pii_detector.PIIDetector.detect",
+            return_value=detection_result,
+        ) as mock_detect,
     ):
         # Test session creation and chat
         session_id = "test_session"
@@ -115,7 +122,7 @@ async def test_message_persistence_full_flow():
         assert response.json() == {"status": "ok", "session_id": session_id}
 
         # Verify PII detection was called
-        mock_pii_detector.detect.assert_called_once_with(message)
+        mock_detect.assert_called_once_with(message)
 
         # Verify user message was persisted
         assert len(inserted_messages) >= 1
