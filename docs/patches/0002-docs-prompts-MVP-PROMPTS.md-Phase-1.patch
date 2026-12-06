@@ -1,0 +1,89 @@
+From 9435f70b482c4de5c671e46f5e542bc87e96694d Mon Sep 17 00:00:00 2001
+From: Z User <z@container>
+Date: Sun, 6 Dec 2026 10:11:38 +0000
+Subject: [PATCH 2/6] docs(prompts): MVP-PROMPTS.md — попромптный аудит реализации Phase 1
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ analytics/MVP-PROMPTS.md | 57 +++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 56 insertions(+), 1 deletion(-)
+
+diff --git a/analytics/MVP-PROMPTS.md b/analytics/MVP-PROMPTS.md
+index 1bc7395..dcd2a44 100644
+--- a/analytics/MVP-PROMPTS.md
++++ b/analytics/MVP-PROMPTS.md
+@@ -2,7 +2,8 @@
+ 
+ | Атрибут | Значение |
+ |---|---|
+-| Версия документа | 1.0.0 |
++| Версия документа | 1.1.0 |
++| Аудит | 2026-12-06, попромптная сверка с src/llm_client |
+ | Дата | 2026-09-20 |
+ | Источники | `ROADMAP.md` v1.0.0 §5, §12, §18.1; `TRIZ-ANALYSIS.md` v1.0.0 §5.4, §7.1, §7.5, §11 |
+ | Этап | Phase 1 — MVP (8 чел-дн + 7 чел-дн Quick Wins) |
+@@ -13,6 +14,60 @@
+ 
+ ---
+ 
++## 0.1 Статус реализации (аудит кода от 2026-12-06)
++
++Попромптная сверка промптов A-1..G-2 с фактическим исходным кодом (`src/llm_client/`, `docker-compose.yml`, `.github/workflows/`, `tests/`, `migrations/`). Легенда: ✅ — реализовано, 🟡 — частично / есть расхождения с промптом, ❌ — не найдено в коде.
++
++| Промпт | Статус | Где в коде | Комментарий |
++|---|---|---|---|
++| A-1 Redis | ✅ | `docker-compose.yml` (сервис `redis`: redis:7-alpine, AOF, healthcheck `redis-cli -n 2 PING`, volume `redis-data`, network `llm-network`), `redis/redis.conf`, README §Services & Ports / §Smoke checks | Расхождение с промптом: host-порт **6380** (маппинг 6380:6379), а не 6379; DB-разделение шире промпта — DB 0 pub/sub cancel, DB 1 checkpoint-WAL, DB 2 semantic cache; в README smoke-чеке pub/sub нет `SUBSCRIBE test` + `PUBLISH test hello` round-trip (только `ping` и AOF) |
++| A-2 MinIO | ✅ | `docker-compose.yml` (сервисы `minio` + `minio-init`), README §Services & Ports | Расхождение с промптом: образ **`bitnamilegacy/minio:2025.7.23-debian-12-r5`**, а не `minio/minio:latest`. Bucket-ы `llm-client-files`/`llm-client-forensic` создаются init-контейнером через `mc`, плюс ILM retention (forensic 90 дн., files 30 дн.) и restricted read-only user — шире промпта |
++| A-3 Vault | ✅ | `docker-compose.yml` (`vault` + `vault-init`), `ops/vault/policies/forensic-encryptor.hcl`, README §Smoke checks | Расхождение с промптом: тип ключа **`type=aes256-gcm96`**, а не `aes256-gcm` (в Vault transit API тип `aes256-gcm` не существует — промпт ошибочен). Policy — только transit paths (без auth/sys/secret), env `VAULT_ADDR`/`VAULT_TOKEN`. В README smoke — только `vault status`, CLI encrypt/decrypt round-trip не показан |
++| B-1 cancel minimal | ✅ | `src/llm_client/transport/` (endpoint.py, cancel.py, subscriber.py, publisher.py), `src/llm_client/agent/graph.py` (проверки `token.is_cancelled` между нодами), `agent/service.py` | POST /sessions/{id}/cancel → 202; pub/sub → token → остановка графа. Сверх промпта: валидация reason (422) |
++| B-2 S3 minimal | ✅ | `src/llm_client/storage/s3.py` (`S3CompatibleStorage`), `storage/factory.py` | Feature-flag `STORAGE_BACKEND` не существовал как отдельный этап — merged с E-2 сразу (snapshot-тег `mvp-B-2-snapshot`, см. ARCHITECT.md changelog 1.1.0); «двухфазная» схема промпта (flag → удаление) не соблюдена буквально |
++| B-3 cycle detection | ✅ | `src/llm_client/agent/cycle_detection.py` (`compute_state_delta`, `IterationMonitor`), env `CYCLE_DETECTION_ENABLED`/`CYCLE_DETECTION_THRESHOLD`, README §Cycle detection | difflib.SequenceMatcher по последним 2 messages, без embeddings — как в промпте |
++| C-1 CancellationToken | ✅ | `src/llm_client/transport/cancel.py` (`CancellationToken`, `CancellationTokenRegistry`) | asyncio.Event, idempotent cancel, callbacks; тесты `tests/unit/test_cancel_token.py` |
++| C-2 POST /cancel | ✅ | `src/llm_client/transport/endpoint.py` (`build_cancel_router`) | 202 `cancel_queued` / 404 / 409 + 422 на невалидный reason (расширение промпта); `SessionState` in-memory |
++| C-3 CancelPublisher | ✅ | `src/llm_client/transport/publisher.py` | Канал `session:{id}:cancel`, timestamp UTC с 'Z', `PublishError`. Расхождение: retry 1→2→4→8 мс (промпт допускал до 16 мс) — минорное |
++| C-4 CancelSubscriber | ✅ | `src/llm_client/transport/subscriber.py`, `agent/service.py` (subscribe/unsubscribe при запуске/завершении графа), `transport/runtime_context.py` | Фоновая таска на сессию; forensic-поля (`last_node_executed`, `messages_count`, `partial_answer_size_bytes`) резолвятся из runtime context, а не хардкодятся |
++| C-5 UI watcher | ✅ | `src/llm_client/ui/auto_cancel.py`, `tests/unit/test_auto_cancel_ui.py` | `navigator.sendBeacon` + fallback `fetch keepalive=true`, debounce 5000 мс, visibilitychange/pagehide/beforeunload, ручной `stop_llm_session`, `console.debug` логи |
++| C-6 cancel → forensic | ✅ | `agent/service.py` (`_on_cancel_event` → `ForensicStreamWriter.write`), `tests/unit/test_cancel_forensic_logging.py` | Параллельная запись в operational (маскированная) и forensic (полная) — как в промпте |
++| D-1 PIIDetector | ✅ | `src/llm_client/security/pii_detector.py`, `tests/unit/test_pii_detector.py` | Presidio + custom regex `EMP-\d{6}` и `PRJ-[A-Z]{3}-\d{4}`, `mask()` → `[{TYPE}]`, `PII_DETECTOR_ENABLED`/`PII_DETECTOR_SPACY_MODEL`, `en_core_web_md`, AnalyzerEngine кэшируется в `__init__` |
++| D-2 OperationalStreamWriter | ✅ | `src/llm_client/observability/operational_writer.py` | LogSink: StdoutSink / LokiSink / ELKSink, `OPERATIONAL_LOG_SINK`, async buffer + batch flush |
++| D-3 ForensicStreamWriter | ✅ | `src/llm_client/observability/forensic_writer.py`, `tests/unit/test_forensic_writer.py`, `tests/integration/test_forensic_stream_e2e.py`, `test_forensic_bucket_placement.py` | Batch 500 мс / 50 events, ключ `forensic/{YYYY}/{MM}/{DD}/{session_id}/...`, `ForensicWriteError` fail-fast (ошибки не глотаются), enabled=False → no-op + warning; retention 90 дн. — ILM-правило в `minio-init` |
++| D-4 KMS KeyProvider | ✅ | `src/llm_client/observability/kms_provider.py` (`KMSKeyProvider` ABC, `VaultTransitKeyProvider`, `LocalDevKeyProvider`), `tests/unit/test_kms_provider.py`, `tests/integration/test_vault_kms.py` | `EncryptedPayload{ciphertext, iv, key_id, algorithm="AES-256-GCM"}`, `rotate_key`, LocalDevKeyProvider только для pytest |
++| D-5 PII score | ✅ | `migrations/005_add_pii_score_to_messages.sql` + `migrations/versions/005_add_pii_score_to_messages.py`, `src/llm_client/security/pii_metadata.py` (`attach_pii_metadata`), `agent/message_store.py` | `pii_score FLOAT` + `pii_entities JSONB` (только `{type,start,end}`), частичный индекс `idx_messages_pii_score`; SQL-аналитика — в `ops/pii_analytics.sql` (не в README-тексте) |
++| D-6 dev-mode toggle | ✅ | `src/llm_client/config.py` (валидация `ENVIRONMENT`, prod fail-fast при `FORENSIC_STREAM_ENABLED=false`), README строка D-6 | Warning «Forensic stream disabled» при старте; отдельного README-раздела «Local dev without Vault» нет — только строка в таблице Phase 1 компонентов |
++| E-1 S3CompatibleStorage full | ✅ | `src/llm_client/storage/s3.py` | aiobotocore (async), multipart >5 МБ, retry 3× экспоненциально, `get_stream`, `S3Error`/`StorageError`; тесты `tests/unit/test_s3_storage.py`, `tests/integration/test_minio_storage.py` |
++| E-2 удаление LocalFileStorage | ✅ | `src/llm_client/storage/factory.py` (S3-only) | `rg "LocalFileStorage|STORAGE_BACKEND" src/` → 0 совпадений |
++| E-3 InMemoryFileStorage | ✅ | `tests/conftest.py` (класс + fixture `file_storage`) | Только в tests/, не в src/ — как требует промпт |
++| E-4 S3 access logs | ✅ | `src/llm_client/observability/access_log_ingestor.py`, `tests/unit/test_access_log_ingestor.py`, `tests/integration/test_access_log_ingestor_e2e.py` | Poll 300 сек (5 мин), префикс `_access_logs/`, allow-list из `S3_ACCESS_LOG_ALLOWLIST`, alert на `SECURITY_ALERT_WEBHOOK_URL`; `MINIO_SERVER_LOGGING_TARGET` в docker-compose |
++| F-1 cancel latency | ✅ | `tests/staging_load/test_cancel_latency.py`, `tests/staging_load/k6_cancel_latency.js` (pytest + k6), `tests/staging_load/conftest.py` (`RUN_STAGING_LOAD=1`) | 50 параллельных сессий / 10 RPS / 1000 сэмплов — в nightly |
++| F-2 PII leak audit | ✅ | `tests/unit/test_pii_leak_audit.py` | Запускается в CI job `lint-and-unit` (включая установку `en_core_web_md`) |
++| F-3 MinIO parity | ✅ | `tests/integration/test_filestorage_parity.py` (+ `test_minio_storage.py`, `test_minio_lifecycle.py`) | Dev-часть в CI job `integration-dev`; staging/prod-варианты — nightly `minio-parity-full` |
++| F-4 CI pipeline | 🟡 | `.github/workflows/phase1-ci.yml`, `.github/workflows/phase1-nightly.yml`, `Makefile` (`ci-local`, `ci-local-quick`, `ci-local-staging`, `ci-local-integration-staging`), `scripts/ci-local*.{sh,ps1}` | Workflow-файлы существуют (jobs: lint-and-unit, integration-dev, integration-staging, cancel-latency-dev; nightly: cancel-latency-full/k6, pii-leak-audit, minio-parity-full, idealidad-metric, hybrid-rag-ab-test). **Баг**: в phase1-ci.yml push-триггер `branches: ain]` вместо `branches: [main]` — push в main триггером не покрывается (работает только `pull_request`); nightly в 02:00 UTC, а не 03:00 |
++| G-1 ARCHITECT.md | ✅ | `analytics/ARCHITECT.md` (§7 ADR-013/ADR-014, §8 C-4/C-11/C-15 [RESOLVED], §12 Q-2 [CLOSED], Q-4 [PARTIALLY CLOSED], changelog 1.1.0) | Выполнено при завершении Phase 1 (changelog-запись от 2026-09-21); последующие версии 1.2.0–1.4.0 накатили Phase 2/3 поверх |
++| G-2 Grafana idealidad | ✅ | `ops/grafana/dashboards/Architecture/idealidad.json` (4 панели: trend, capabilities vs dependencies, LOC+ADR dual axis, per-phase), `src/llm_client/observability/idealidad.py`, `scripts/collect_idealidad_metrics.py` (порт 9101, сервис `idealidad-exporter`), `ops/prometheus/prometheus.yml`, `ops/grafana/provisioning/alerting/rules.yml` + `contactpoints.yml` | Alert-ы: ratio < 1.0 за 14 дн., +2 зависимости за 7 дн., route в Slack; без pushgateway — Prometheus pull через exporter |
++
++**Ключевые расхождения промптов с кодом** (сведено):
++
++1. **Redis порт**: промпт фиксировал `REDIS_URL=redis://redis:6379/0` как хост-доступ; фактически внутри docker-сети — 6379, наружу — **6380** (`127.0.0.1:6380:6379`, README: `redis://localhost:6380/0`), чтобы не конфликтовать с локальным Redis. DB-разделение: DB 0 — pub/sub cancel, DB 1 — checkpoint-WAL, DB 2 — semantic cache (промпт знал только про DB 0).
++2. **Vault transit ключ**: `type=aes256-gcm96`, а не `aes256-gcm` — в Vault transit API типа `aes256-gcm` не существует; формулировка промпта A-3 технически неточна.
++3. **MinIO образ**: `bitnamilegacy/minio:2025.7.23-debian-12-r5` вместо `minio/minio:latest` (пин версии + legacy-registry).
++4. **B-2 → E-2**: промежуточный feature-flag `STORAGE_BACKEND=local|s3` не существовал отдельно — merged с удалением LocalFileStorage (зафиксировано в ARCHITECT.md changelog 1.1.0).
++5. **F-4 CI**: push-триггер `phase1-ci.yml` сломан (`branches: ain]` вместо `branches: [main]`); nightly — 02:00 UTC вместо 03:00 UTC из промпта.
++6. **Мелочи**: healthcheck Redis проверяет DB 2 (`redis-cli -n 2 PING`); retry у `CancelPublisher` — 1/2/4/8 мс; в C-2 добавлена 422 на невалидный reason.
++
++**Задокументировано в README не полностью** (промпт требовал, в коде есть):
++
++- Раздел **«Phase 1 infra»** (A-1 п.6) как отдельный раздел — отсутствует; инфра описана в Quick Start / Services & Ports / Smoke checks.
++- Smoke-чек **pub/sub round-trip** (`redis-cli SUBSCRIBE test` + `PUBLISH test hello`, A-1 DoD) — в README только `ping` и AOF-проверка.
++- Раздел **«Local dev without Vault»** (D-6 п.5) — отсутствует; только строка D-6 в таблице Phase 1 компонентов.
++- **«Phase 1 KMS»** с CLI encrypt/decrypt round-trip (A-3 п.5) — в README smoke только `vault status`.
++- SQL-аналитика PII из D-5 — вынесена в `ops/pii_analytics.sql`; в README ссылка на файл, но сам запрос не приведён.
++
++---
++
+ ## 0. Как пользоваться документом
+ 
+ Каждый промпт — самостоятельный блок, огороженный ` ``` `-код-блоком, готовый к копи-пасту в любой код-ассистент. Промпты сгруппированы в семь блоков **A–G**, идущих в порядке зависимостей:
+-- 
+2.47.3
