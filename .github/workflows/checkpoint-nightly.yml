@@ -50,7 +50,7 @@ jobs:
       redis:
         image: redis:7-alpine
         ports:
-          - 6379:6379
+          - 6380:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -105,6 +105,7 @@ jobs:
         REDIS_URL: redis://localhost:6380/0
         REDIS_CHECKPOINT_URL: redis://localhost:6380/1
         DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
+        P99_BUDGET_MS: '5.0'
     
     - name: Upload latency results
       if: always()
@@ -155,7 +156,7 @@ jobs:
       redis:
         image: redis:7-alpine
         ports:
-          - 6379:6379
+          - 6380:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -247,7 +248,7 @@ jobs:
       redis:
         image: redis:7-alpine
         ports:
-          - 6379:6379
+          - 6380:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
