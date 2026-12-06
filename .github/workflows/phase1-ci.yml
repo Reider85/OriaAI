@@ -82,14 +82,14 @@ jobs:
           --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
           --health-interval 10s --health-timeout 5s --health-retries 5
       vault:
-        image: hashicorp/vault:latest
+        image: hashicorp/vault:2.2.2
         env:
           VAULT_DEV_ROOT_TOKEN_ID: root
           VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
         ports: ['8200:8200']
         command: server -dev
         options: >-
-          --health-cmd "wget -qO- http://localhost:8200/v1/sys/health || exit 1"
+          --health-cmd "vault status -address=http://127.0.0.1:8200"
           --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v4
@@ -104,7 +104,7 @@ jobs:
           docker run --rm --network host \
             -e VAULT_ADDR=http://127.0.0.1:8200 \
             -e VAULT_TOKEN=root \
-            hashicorp/vault:latest \
+            hashicorp/vault:2.2.2 \
             sh -c 'vault secrets enable transit && vault write -f transit/keys/forensic-aes256-gcm type=aes256-gcm96'
       - name: Create MinIO buckets + ILM retention rules
         run: |
@@ -158,14 +158,14 @@ jobs:
           --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
           --health-interval 10s --health-timeout 5s --health-retries 5
       vault:
-        image: hashicorp/vault:latest
+        image: hashicorp/vault:2.2.2
         env:
           VAULT_DEV_ROOT_TOKEN_ID: root
           VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
         ports: ['8200:8200']
         command: server -dev
         options: >-
-          --health-cmd "wget -qO- http://localhost:8200/v1/sys/health || exit 1"
+          --health-cmd "vault status -address=http://127.0.0.1:8200"
           --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v4
@@ -180,7 +180,7 @@ jobs:
           docker run --rm --network host \
             -e VAULT_ADDR=http://127.0.0.1:8200 \
             -e VAULT_TOKEN=root \
-            hashicorp/vault:latest \
+            hashicorp/vault:2.2.2 \
             sh -c 'vault secrets enable transit && vault write -f transit/keys/forensic-aes256-gcm type=aes256-gcm96'
       - name: Create MinIO buckets + files-only restricted user
         run: |
