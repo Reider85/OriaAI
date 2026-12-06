@@ -1,0 +1,89 @@
+From 953c86965ca4efc5565301cd972e4fd4cd96869f Mon Sep 17 00:00:00 2001
+From: Z User <z@container>
+Date: Sun, 6 Dec 2026 10:11:38 +0000
+Subject: [PATCH 6/6] docs(prompts): BETA-PROMPTS.md — попромптный аудит реализации Phase 3
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ analytics/BETA-PROMPTS.md | 52 ++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 51 insertions(+), 1 deletion(-)
+
+diff --git a/analytics/BETA-PROMPTS.md b/analytics/BETA-PROMPTS.md
+index c666989..1227bab 100644
+--- a/analytics/BETA-PROMPTS.md
++++ b/analytics/BETA-PROMPTS.md
+@@ -2,8 +2,9 @@
+ 
+ | Атрибут | Значение |
+ |---|---|
+-| Версия документа | 1.0.0 |
++| Версия документа | 1.1.0 |
+ | Дата | 2026-09-30 |
++| Аудит | 2026-12-06, попромптная сверка |
+ | Источники | `ROADMAP.md` v1.2.0 §7 (Phase 3 — Beta), §6 (Phase 2 — Alpha, предусловие), §11.1-11.3 (критический путь + ADR-зависимости), §13.1-13.6 (риски Phase 3), §14.1 (пилоты и rollback-метрики ADR-011/015/016), §15.1-15.3 (метрика идеальности, Phase 3 control point Δф/Δсложности = 4/2 = 2.0), §17 (Q-1 preview, Q-5 full closure в Phase 3), §18.1, §18.6 (повторный ТРИЗ-анализ после Phase 3); `TRIZ-ANALYSIS.md` v1.0.0 §5.1 (C-1 — упоминание как предусловие Phase 5), §6.1 (C-6, full closure в Phase 3), §6.2 (C-7 — ADR-015), §6.4 (C-9 — ADR-016), §8.1 (triad 1 — semantic cache как второе поле), §9.2 (Standard 2.2.4 — measuring vepol для `LLMRouter`), §9.3 (Standard 3.1.4 — дробление поля для `ToolCallingAdapter`; Standard 3.2.1 — переход в надсистему для ADR-004 ускорение), §9.5 (Standard 5.1.1 — Prometheus metrics как вещество извне для circuit breaker; Standard 5.3.1 — semantic cache как производное вещество), §10 (матрица противоречий C-6/C-7/C-9 + ИКР-0), §11 (драфты ADR-011/015/016), §12 (roadmap по фазам, Phase 3 = 31 чел-дн), §14.2 (главные ТРИЗ-инсайты — ИКР-0 ускоряет ADR-004 до Phase 3 preview); `ARCHITECT.md` v1.3.0 §4 (контейнерная диаграмма — agent-service container), §5.1 (Presentation Layer, опциональные UI-расширения Блока G), §5.2.3 (LLM Provider Layer — `LLMProviderFactory` extended с anthropic + Ollama cheap-tier), §5.2.4 (Tool Layer — `ToolCallingAdapter` поверх `@tool`-функций), §5.2.5 (RAG Layer — three-tier cache: Tier-3 Redis + Tier-1 `documents_facts` + Tier-2 из Phase 2), §5.2.6 (MCP Client Layer — extended с MCP Server preview), §5.2.7 (Persistence — new `documents_facts` table + Redis DB 2 для semantic cache), §6 (sequence diagrams), §7 ADR-004 (ускорение preview), ADR-005 (Supersedes: fallback_chain → ADR-015), ADR-006 (нативный tool calling — ADR-016 расширяет с ReAct mode), ADR-007 (SSE — переиспользуется в MCP Server preview transport), ADR-011/015/016 (новые Phase 3 ADR), §8 (Trade-offs — C-6/C-7/C-9 помечаются Phase 3 resolved), §12 (Q-1 PARTIALLY CLOSED preview, Q-5 CLOSED); `BACKLOG.md` v1.1.0 §1 (упоминание BETA-PROMPTS.md как покрывающего Phase 3 — единственный явный placeholder в корпусе), §3.2 (UI-0..UI-7 — none scheduled for Phase 3, UI-4..UI-6 в Phase 5+), §3.4 (AG-0..AG-7 — none scheduled for Phase 3, AG-7 `mcp_call` в Phase 4), §7 (Связанные документы); `MVP-PROMPTS.md` v1.0.0 (контракты Phase 1 — `LLMProviderFactory`, `LLMProviderFactory.create()`, `_COST_PER_1M`, `TokenUsageTracker`, `create_retry_decorator`, `BaseCheckpointSaver`, `CancellationToken`, `CancelPublisher`/`CancelSubscriber`, `S3CompatibleStorage`, `KMSKeyProvider`, `OperationalStreamWriter`, `ForensicStreamWriter`, `PIIDetector`, `build_agent_graph(llm, token, tools)`, `UIClient` abstraction — не переопределяются); `ALPHA-PROMPTS.md` v1.1.0 (контракты Phase 2 — `RedisPostgresCheckpointer`, `RerankerRegistry`/`BgeRerankerAdapter`/`CohereRerankAdapter`/`IdentityReranker`/`RerankerChain`, `HybridRetriever`/`BM25Retriever`/`rrf_fusion`/`RetrieverConfig.retrieval_strategy=HYBRID` default, `documents.search_vector` tsvector, `web_search` tool via Tavily, `rag_query` tool + `RagPipeline` singleton + `rag_retriever` нода, `build_agent_graph(llm, token, tools, rag_pipeline=pipeline)` с 3-выходным `route_after_planner`, SSE event protocol с `tool_call`/`tool_result`/`retrieved_docs`, `render_tool_call`/`render_rag_citations`/`render_web_search_results`/`render_settings_panel` UI-расширения G-1..G-4 — все не переопределяются, а расширяются) |
+ | Этап | Phase 3 — Beta (8 чел-дн ADR-011 + 7 чел-дн ADR-015 + 6 чел-дн ADR-016 + 10 чел-дн ADR-004 ускорение = 31 чел-дн ADR-работы + 1.5 чел-дн UI-расширения (G-1..G-3 опционально, не входит в оценку `ROADMAP.md` v1.2.0) + 2.5 чел-дн тесты/CI/доки = ~35 чел-дн; по `ROADMAP.md` v1.2.0 §7.2 = 31 чел-дн ADR + 2.5 чел-дн overhead = ~33.5 чел-дн без UI-расширений) |
+ | ADR в области | ADR-011 (Hybrid Semantic Cache for LLM — Tier-3 answer cache + Tier-1 facts cache + Tier-2 vector retrieval из Phase 2), ADR-015 (Cost-Aware Routing — `LLMRouter` с политиками cost/latency/quality/privacy + cost guard 80% budget; **Supersedes:** часть ADR-005 `fallback_chain`), ADR-016 (Tool Capability Adapter — `ModelCapabilityMatrix` + `ToolCallingAdapter` native/react/hybrid), ADR-004 ускорение (MCP Server mode preview, SSE transport; full MCP Server — Phase 6) |
+@@ -17,6 +18,54 @@
+ 
+ ---
+ 
++## 0.1 Статус реализации (аудит кода от 2026-12-06)
++
++Попромптная сверка всех 37 промптов (v1.0.0) с фактическим исходным кодом репозитория на коммит `ee0af38` (main, 2026-12-05). Итог: **37/37 промптов реализованы** (34 ✅ полностью, 3 ✅ с операционными оговорками — см. комментарии). Промптов со статусом ❌ не обнаружено; все декларации §9 (чек-лист выхода) имеют кодовое обеспечение.
++
++| Промпт | Статус | Где в коде | Комментарий |
++|---|---|---|---|
++| A-1 | ✅ | `redis/redis.conf` (`maxmemory 1gb`, `maxmemory-policy allkeys-lru`, `appendonly yes` + `appendfsync everysec`, `save ""`); `docker-compose.yml` (redis:7-alpine, порт `127.0.0.1:6380→6379`, healthcheck `redis-cli -n 2 PING`, `REDIS_SEMANTIC_CACHE_URL=…/2`); `scripts/verify_redis_db2.py` | Phase 2 DoD A-1 (`noeviction`) superseded — eviction безопасен из-за read-through composite checkpointer; отражено в `ARCHITECT.md` §8 |
++| A-2 | ✅ | `src/llm_client/observability/llm_metrics.py` (`LLM_CALLS_TOTAL`, `LLM_TOKENS_TOTAL`, `LLM_COST_TOTAL`, `LLM_LATENCY` histogram, gauge `llm_error_rate_5m`); `scripts/circuit_breaker_metrics_collector.py`; `ops/prometheus/prometheus.yml` | Тот же модуль пишет в operational stream (ADR-014) и Prometheus (Standard 5.1.1) |
++| A-3 | ✅ | `migrations/versions/009_create_documents_facts.py`; `tests/integration/test_documents_facts_migration.py` | Tier-1 storage ADR-011 |
++| B-1 | ✅ | `src/llm_client/rag/semantic_cache.py` (`SemanticAnswerCache`, `similarity_threshold=0.92`, TTL 24h, Redis DB 2, namespaces `sem_cache:*`) | Порог и TTL конфигурируемы: `settings.semantic_cache_similarity_threshold/ttl_seconds` |
++| B-2 | ✅ | `src/llm_client/rag/indexing/facts_extractor.py` (`FactsExtractor` → `documents_facts` + embeddings); `tests/integration/test_facts_extractor_integration.py` | Extraction на индекс-тайм |
++| B-3 | ✅ | `src/llm_client/rag/cache_invalidator.py` (`CacheInvalidator`, `referenced_doc_ids` → `mark_stale`); `tests/unit/test_cache_invalidator.py`, `tests/integration/test_invalidator_integration.py` | Invalidation при document update/delete |
++| B-4 | ✅ | `src/llm_client/rag/cache_aware_llm.py` (`CacheAwareLLMClient` — `BaseChatModel` wrapper, cache-first на `ainvoke`/`astream`) | Прозрачен для graph |
++| B-5 | ✅ | `src/llm_client/agent/graph.py` (строки ~473–486: `use_semantic_cache` → `CacheAwareLLMClient(underlying=llm)`); `settings.semantic_cache_enabled`; `tests/integration/test_graph_cache_e2e.py` | Wire в `build_agent_graph` выполнен |
++| B-6 | ✅ | `scripts/ab_test_semantic_cache.py` + `datasets/rag_eval/phase3_semantic_cache_eval.jsonl`; `tests/unit/test_ab_test_semantic_cache.py`; пороги pilot в `src/llm_client/config.py` (`pilot_semantic_cache_*`: hit>15%, stale<1%, hit<100ms) | Verdict PASS/ROLLBACK в скрипте |
++| B-7 | ✅ | `tests/integration/test_stale_answer_guard.py` (реальный Redis DB 2: zero stale answers, invalidation latency в бюджете, counter `semantic_cache_hits_total{status="stale"}`) | Запускается в phase3-nightly |
++| C-1 | ✅ | `src/llm_client/agent/model_cost_table.py` (`ModelCostTable`, YAML + `MODEL_COSTS_CONFIG_PATH`); `config/model_costs.yaml` (openai/anthropic/ollama) | Hardcode `_COST_PER_1M` из `provider.py` удалён; `tests/unit/test_model_cost_table.py` |
++| C-2 | ✅ | `src/llm_client/agent/router.py` (`LLMRouter`, `RoutingPolicy`: cost/latency/quality/privacy, `SHADOW_MODE`, traffic split 70/30); wiring в `src/llm_client/agent/service.py` (`should_route_via_router`, `get_llm_router`, per-request `router_policy`); `tests/unit/test_llm_router.py` | Конфиг: `llm_router_enabled` (default False), `llm_router_shadow_mode` (default True) |
++| C-3 | ✅ | `src/llm_client/agent/cost_guard.py` (`CostGuard`, авто-switch к cheapest при ≥80% — `settings.llm_router_cost_guard_threshold`); `tests/unit/test_cost_guard.py` | Пишет `update_budget_usage` gauge |
++| C-4 | ✅ | `src/llm_client/agent/circuit_breaker.py` (CLOSED→OPEN→HALF_OPEN, `settings.llm_circuit_breaker_error_threshold=0.5`, читает gauge `llm_error_rate_5m`); `tests/unit/test_circuit_breaker.py` | Prometheus как внешний input per спеке |
++| C-5 | ✅ | `src/llm_client/agent/provider.py` (case `"anthropic"` → `ChatAnthropic`, строки ~303–315); `tests/integration/test_anthropic_provider_integration.py` | `NotImplementedError` для anthropic устранён; `ollama` остаётся Phase 4 stub (by design) |
++| C-6 | ✅ | `docs/migration_adr_005_to_015.md` (3 шага: Shadow Mode → Gradual Cutover 5→50% → Full Cutover); `provider.py` — прямой factory-вызов помечен deprecated/superseded ADR-015 | Код и план готовы; **сам cutover в процессе** (Step 1 shadow, `LLM_ROUTER_ENABLED` ещё False) — операционная, не кодовая оговорка |
++| C-7 | ✅ | `src/llm_client/observability/router_metrics_logger.py` (`event_type: "router_decision"` в operational stream + Prometheus `record_router_decision`); `tests/unit/test_router_metrics_logger.py` | Input для ADR-015 pilot метрик |
++| D-1 | ✅ | `src/llm_client/agent/capability_matrix.py` (`ModelCapabilityMatrix`); `config/model_capabilities.yaml` (88 строк: openai, anthropic, ollama, zai — `supports_native_tools`, latency p50/p99, `supports_react_emulation`); `tests/unit/test_capability_matrix.py` | Override через `MODEL_CAPABILITIES_CONFIG_PATH` |
++| D-2 | ✅ | `src/llm_client/agent/tool_calling_mode.py` (`ToolCallingMode`: NATIVE/REACT/HYBRID + выбор по capabilities); `tests/unit/test_tool_calling_mode.py` | |
++| D-3 | ✅ | `src/llm_client/agent/tool_calling_adapter.py` (`ToolCallingAdapter.choose_mode` + парсинг ReAct-ответа); `tests/unit/test_tool_calling_adapter.py` | |
++| D-4 | ✅ | `src/llm_client/agent/react_prompt_builder.py` (`ReactToolCallPromptBuilder`); `tests/unit/test_react_prompt_builder.py` | |
++| D-5 | ✅ | `src/llm_client/agent/graph.py` (строки ~488–516: bind через `ToolCallingAdapter`, graceful fallback на raw LLM); `tests/unit/test_graph_tool_calling_adapter.py`, `tests/integration/test_graph_tool_calling_adapter_e2e.py`, `test_react_e2e.py` | Замена `llm.bind_tools` выполнена |
++| D-6 | ✅ | `scripts/pilot_ollama_react.py` (`MIN_SAMPLE_SIZE=20`, verdict PASS/PARTIAL/ROLLBACK); `docs/adr_016_pilot.md` (критерии ≥80%/60–80%/<60%); `tests/unit/test_pilot_ollama_react.py` | Пилот ручной (Ollama на dev-машине) — per спеке E-3; full `ollama` provider — Phase 4 |
++| H-1 | ✅ | `src/llm_client/mcp/server.py` (`McpServer`: GET `/mcp/tools`, POST `/mcp/call`, SSE streaming endpoint); mount в `agent/service.py` (строки ~503–511) при `settings.mcp_server_enabled`; `tests/unit/test_mcp_server.py` | Default `mcp_server_enabled=False` — preview-флаг per спеке |
++| H-2 | ✅ | `src/llm_client/mcp/tool_registry.py` (`ExposedToolRegistry` + `register_default_tools`: rag_query, file_export, web_search, agent_run); `src/llm_client/mcp/exposed_tools.py` (shim) | 4 tools per чек-листу §9 п.26 |
++| H-3 | ✅ | `src/llm_client/mcp/sse_transport.py` (переиспользует `format_sse_event` из AG-3/ADR-007); `tests/unit/test_mcp_sse_transport.py` | |
++| H-4 | ✅ | `scripts/probe_mcp_server.py`; `tests/integration/test_mcp_server_probe.py`, `test_mcp_server_e2e.py`, `test_mcp_server_with_registry.py` | Probe входит в E-4 CI-шаг |
++| G-1 | ✅ | `src/llm_client/ui/render.py:607` `render_router_policy`; `tests/unit/test_ui_router_policy.py` | Расширяет `render_settings_panel` (Phase 2 G-4) |
++| G-2 | ✅ | `src/llm_client/ui/render.py:650` `render_tool_calling_mode`; `tests/unit/test_ui_tool_calling_mode.py` | |
++| G-3 | ✅ | `src/llm_client/ui/render.py:689` `render_mcp_server_toggle`; `tests/unit/test_ui_mcp_server_toggle.py` | |
++| E-1 | ✅ | `.github/workflows/phase3-nightly.yml` (job `phase3-adr011-staging`: stale guard, semantic cache, invalidator, facts, cache-aware, graph e2e) + `scripts/ab_test_semantic_cache.py` в `scripts/ci-local-staging.sh` (шаг E-1) | Слак-нотификация job `notify-slack` |
++| E-2 | ✅ | `scripts/ab_test_router_shadow_mode.py` (`ShadowModeResult.cost_predictability()<=0.10`, `cost_overrun_rate()<=0.20`); `tests/unit/test_ab_test_router_shadow_mode.py`; smoke router/cost guard/circuit breaker в `ci-local-staging.sh` | Полный 30-дневный пилот — внешняя cron-операция per `docs/adr_015_pilot.md` (не в CI by design) |
++| E-3 | ✅ | `scripts/pilot_ollama_react.py` + `tests/unit/test_pilot_ollama_react.py`; процедура в `docs/adr_016_pilot.md` | ReAct success-rate ≥80% проверяется вручную (Ollama) — per спеке |
++| E-4 | ✅ | `scripts/probe_mcp_server.py` в `ci-local-staging.sh` (шаг E-4: `MCP_SERVER_ENABLED=true`, probe exit code) + integration-тесты | |
++| E-5 | ✅ | `scripts/ci-local-staging.sh` — Phase 3 шаги E-1..E-4 добавлены; выделенный `.github/workflows/phase3-nightly.yml` (изолирован от `phase2-nightly.yml`) | В GitHub nightly — ADR-011 интеграция; smoke ADR-015/016/004 — в локальном staging CI |
++| F-1 | ✅ | `analytics/ARCHITECT.md` v1.4.0 (2026-10-28): ADR-011/015/016 Approved, C-6/C-7/C-9 [RESOLVED], Q-5 [CLOSED], A-1 superseded — всё в §7/§8/§12 | |
++| F-2 | ✅ | `ops/grafana/dashboards/Phase 3/llm-cost-router.json` (router_decisions_total, budget, circuit breaker, Phase 3 ideality Δф/Δсложности=2.0); provisioning `ops/grafana/provisioning`; `tests/unit/test_grafana_dashboard_llm_cost_router.py` | |
++
++**Оговорки аудита (не влияют на статус ✅)**: (1) C-6 — миграция `fallback_chain` → `LLMRouter` в операционной фазе Step 1 (shadow mode; `docs/migration_adr_005_to_015.md` Schedule: старт 2026-11-03); (2) E-2/E-3 — полные пилоты (30-дневный shadow; Ollama ReAct) выполняются вручную вне CI согласно собственным спекам промптов; (3) §9 чек-лист п.1–13 — критерии пилотов проверяются операционно, код/скрипты для проверки присутствуют.
++
++---
++
+ ## 0. Как пользоваться документом
+ 
+ Каждый промпт — самостоятельный блок, огороженный ` ``` `-код-блоком, готовый к копи-пасту в любой код-ассистент (Cursor / Copilot / Claude Code / ChatGPT). Промпты сгруппированы в восемь блоков **A–H**, идущих в порядке зависимостей:
+@@ -7649,3 +7698,4 @@ Phase 4 добавляет (per `ROADMAP.md` v1.2.0 §8 + `BACKLOG.md` v1.1.0 §
+ | Версия | Дата | Изменение |
+ |---|---|---|
+ | 1.0.0 | 2026-09-30 | Initial draft. Создан в конце Phase 2 (Alpha) / начале Phase 3 (Beta) per `ALPHA-PROMPTS.md` v1.1.0 §10 closing paragraph: "См. `BETA-PROMPTS.md` (драфт, создать в Phase 2 конце)". Содержит 37 промптов в 8 блоках (A — инфра Phase 3; B — ADR-011 Semantic Cache; C — ADR-015 Cost-Aware Router; D — ADR-016 Tool Capability Adapter; H — ADR-004 ускорение MCP Server preview; G — опциональные UI-расширения; E — тесты/CI; F — документация и метрика идеальности). Покрывает Phase 3 = 31 чел-дн ADR-работы + 2.5 чел-дн overhead = 33.5 чел-дн per `ROADMAP.md` v1.2.0 §7.2 (без опционального Блока G). Резолвит C-6 (fully), C-7, C-9, ИКР-0 (preview); Q-5 (fully closed), Q-1 (partially closed preview). Предусловие: Phase 2 завершена (`ARCHITECT.md` v1.3.0, `ALPHA-PROMPTS.md` v1.1.0). |
++| 1.1.0 | 2026-12-06 | Аудит реализации: попромптная сверка всех 37 промптов с фактическим кодом (main @ ee0af38, 2026-12-05 — Phase 3 реализована). Добавлен §0.1 «Статус реализации (аудит кода от 2026-12-06)» — таблица Промпт/Статус/Где в коде/Комментарий: 37 ✅ (из них C-6/E-2/E-3 — с операционными оговорками о продолжающихся пилотах), 0 🟡, 0 ❌. В шапку добавлена строка «Аудит \| 2026-12-06, попромптная сверка». Версия документа 1.0.0 → 1.1.0. |
+-- 
+2.47.3
