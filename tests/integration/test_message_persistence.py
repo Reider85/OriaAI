@@ -4,6 +4,7 @@ import pytest
 
 pytestmark = [pytest.mark.integration]
 
+import asyncio
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -120,6 +121,8 @@ async def test_message_persistence_full_flow():
         # Verify response
         assert response.status_code == 202
         assert response.json() == {"status": "ok", "session_id": session_id}
+
+        await asyncio.sleep(0.05)
 
         # Verify PII detection was called
         mock_detect.assert_called_once_with(message)
