@@ -586,7 +586,7 @@ def create_agent_app(_settings: Settings | None = None) -> FastAPI:
     async def start_chat(session_id: str, body: ChatRequest) -> ChatResponse:
         # Register cancellation token and subscribe to Redis cancel channel
         token = registry.register(session_id)
-        await subscriber.subscribe(session_id)
+        await app.state.subscriber.subscribe(session_id)
 
         # Activate session in lifecycle tracker
         state.activate(session_id)

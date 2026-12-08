@@ -16,7 +16,10 @@ if config.config_file_name is not None:
 # Override sqlalchemy.url from DATABASE_URL env var if present.
 database_url = os.getenv("DATABASE_URL")
 if database_url:
-    config.set_main_option("sqlalchemy.url", database_url)
+    config.set_main_option(
+        "sqlalchemy.url",
+        database_url.replace("postgresql://", "postgresql+asyncpg://", 1),
+    )
 
 target_metadata = None  # No declarative base — raw SQL migrations only.
 

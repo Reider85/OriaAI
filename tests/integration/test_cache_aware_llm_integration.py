@@ -1,6 +1,7 @@
 """Integration tests for CacheAwareLLMClient with real Redis."""
 
 import asyncio
+import os
 from collections.abc import AsyncIterator
 from typing import Any
 from unittest.mock import patch
@@ -10,6 +11,7 @@ import pytest
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from llm_client.rag.cache_aware_llm import CacheAwareLLMClient
 
@@ -82,16 +84,14 @@ async def redis_client():
     """Fixture providing real Redis client for DB 2."""
     import redis.asyncio as aioredis
 
-    # Use the same URL as configured in the application
-    redis_url = "redis://127.0.0.1:6380/2"  # DB 2 for semantic cache
+    redis_url = os.getenv("REDIS_SEMANTIC_CACHE_URL", "redis://127.0.0.1:6380/2")
 
     client = aioredis.from_url(redis_url, decode_responses=False)
     try:
-        # Test connection
         await client.ping()
         yield client
-    except ConnectionError as e:
-        pytest.skip(f"Redis not available on 6380/2: {e}")
+    except RedisConnectionError as e:
+        pytest.skip(f"Redis not available at {redis_url}: {e}")
     finally:
         await client.aclose()
 
@@ -245,6 +245,4 @@ async def test_cache_disabled_passes_through_integration(cache_aware_llm, fake_l
         result = await cache_disabled.ainvoke(messages)
 
         assert fake_llm.call_count == 1
-        assert (
-            result.content == "Python is a high-level programming language."
-        )
+        assert result.content == "Python is a high-level programming language."

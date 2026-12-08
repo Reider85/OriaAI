@@ -87,6 +87,7 @@ jobs:
         image: redis:7-alpine
         ports:
           - 6379:6379
+          - 6380:6379
         options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
       postgres:
         image: pgvector/pgvector:pg16
@@ -96,6 +97,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
+          - 5434:5432
         options: --health-cmd "pg_isready -U postgres -d llm_client" --health-interval 10s --health-timeout 5s --health-retries 5
       minio:
         image: bitnamilegacy/minio:2025.7.23-debian-12-r5
@@ -152,11 +154,14 @@ jobs:
             '
       - name: Apply database migrations
         env:
-          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/llm_client
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
         run: alembic upgrade head
       - name: Run integration tests
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/llm_client
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
+          REDIS_URL: redis://127.0.0.1:6380/0
+          REDIS_CHECKPOINT_URL: redis://127.0.0.1:6380/1
+          REDIS_SEMANTIC_CACHE_URL: redis://127.0.0.1:6380/2
           OPENAI_API_KEY: sk-test-placeholder
         run: pytest tests/integration -v -m integration --timeout=120
       - name: Upload integration test results

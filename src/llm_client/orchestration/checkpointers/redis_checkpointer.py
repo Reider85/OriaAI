@@ -223,12 +223,7 @@ class RedisCheckpointer(BaseCheckpointSaver):
         """
         if config is None:
             config = RunnableConfig()
-        # Use a default thread_id if not provided
-        if isinstance(config, dict):
-            thread_id = config.get("thread_id", "default")
-        else:
-            # RunnableConfig is a TypedDict, access fields directly
-            thread_id = config.get("thread_id", "default")
+        thread_id = _get_thread_id(config)
         pattern = f"checkpoint:{thread_id}:*"
 
         # Use Redis SCAN for lazy iteration
