@@ -33,6 +33,18 @@ async def main():
         action="store_true",
         help="Run quick mode (15 queries, 5 per subtype) for PR pipeline"
     )
+    parser.add_argument(
+        "--queries",
+        type=int,
+        default=None,
+        help="Limit evaluation to the first N queries",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("reports"),
+        help="Directory to write the JSON report into",
+    )
     args = parser.parse_args()
 
     print("Starting hybrid RAG A/B test...")
@@ -97,12 +109,20 @@ async def main():
     print("Running A/B test...")
     evaluator = RAGEvaluator(eval_dataset_path=str(eval_file), corpus=corpus)
     
+    if args.queries is not None:
+        limit = args.queries
+    elif args.quick:
+        limit = 15
+    else:
+        limit = len(exact_term_queries)
+
     start_time = time.time()
     result = await evaluator.ab_test(
         baseline_config=baseline_config,
         treatment_config=treatment_config,
-        limit=len(exact_term_queries) if not args.quick else 15,  # Quick mode limit
+        limit=limit,
         recall_improvement_threshold=0.0,  # Regression gate: treatment must not regress
+        semantic_improvement_threshold=0.0,  # Same lenient gate for the semantic slice
         latency_threshold_ms=LATENCY_BUDGET_MS,
     )
     duration = time.time() - start_time
@@ -160,8 +180,8 @@ async def main():
     }
     
     # Save JSON report
-    report_dir = Path("reports")
-    report_dir.mkdir(exist_ok=True)
+    report_dir = args.output
+    report_dir.mkdir(parents=True, exist_ok=True)
     
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     report_file = report_dir / f"ab_test_hybrid_rag_{timestamp}.json"
@@ -240,6 +260,7 @@ def _check_subtype_thresholds(result) -> dict[str, bool]:
 def _update_trend_csv(report):
     """Update the trend CSV with latest results."""
     csv_file = Path("reports/hybrid_recall_trend.csv")
+    csv_file.parent.mkdir(parents=True, exist_ok=True)
     
     # Prepare row data
     row = {

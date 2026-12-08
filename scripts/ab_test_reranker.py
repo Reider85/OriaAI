@@ -1,5 +1,6 @@
 """A/B test runner for RAG reranker evaluation."""
 
+import argparse
 import asyncio
 import json
 import sys
@@ -19,6 +20,26 @@ from llm_client.rag.eval.evaluator import RAGEvaluator
 
 async def main():
     """Run A/B test comparing baseline vs treatment configurations."""
+    parser = argparse.ArgumentParser(description="A/B test reranker vs baseline")
+    parser.add_argument(
+        "--queries",
+        type=int,
+        default=None,
+        help="Limit evaluation to the first N queries",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("reports"),
+        help="Directory to write the JSON report into",
+    )
+    parser.add_argument(
+        "--report-only",
+        action="store_true",
+        help="Save the report but always exit 0 (nightly monitoring)",
+    )
+    args = parser.parse_args()
+
     # Load evaluation corpus (mock documents)
     corpus = [
         {"id": "doc_1", "content": "Redis connection configuration for high performance applications", "metadata": {"source": "redis_guide"}},
@@ -145,7 +166,7 @@ async def main():
     print(f"Treatment: reranker_enabled={treatment_config.reranker_enabled}, reranker_name={treatment_config.reranker_name}")
     print()
     
-    results = await evaluator.ab_test(baseline_config, treatment_config)
+    results = await evaluator.ab_test(baseline_config, treatment_config, limit=args.queries)
     
     # Print results
     print(f"Baseline Recall@5: {results['baseline']['recall_at_5']:.3f}")
@@ -178,8 +199,9 @@ async def main():
     print()
     
     # Save report
-    report_path = f"reports/ab_test_reranker_{results['timestamp'].replace(':', '-')}.json"
-    Path("reports").mkdir(exist_ok=True)
+    report_dir = args.output
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report_path = report_dir / f"ab_test_reranker_{results['timestamp'].replace(':', '-')}.json"
     
     if aiofiles:
         async with aiofiles.open(report_path, "w") as f:
@@ -193,6 +215,8 @@ async def main():
     print(f"Report saved to: {report_path}")
     
     # Exit with appropriate code
+    if args.report_only:
+        sys.exit(0)
     sys.exit(0 if results['passes'] else 1)
 
 

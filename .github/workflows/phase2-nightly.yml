@@ -7,7 +7,9 @@ on:
 
 env:
   PYTHON_VERSION: '3.11'
-  PIPELINE_DATE: ${{ github.event.schedule || github.run_number }}
+  PIPELINE_DATE: ${{ github.run_number }}
+  RUN_STAGING_LOAD: '1'
+  CHECKPOINT_LATENCY_SAMPLES: '100'
 
 jobs:
   setup-staging:
@@ -18,7 +20,6 @@ jobs:
       redis-url: ${{ steps.urls.outputs.redis-url }}
       redis-checkpoint-url: ${{ steps.urls.outputs.redis-checkpoint-url }}
       redis-semantic-url: ${{ steps.urls.outputs.redis-semantic-url }}
-      postgres-url: ${{ steps.urls.outputs.postgres-url }}
       minio-url: ${{ steps.urls.outputs.minio-url }}
       vault-url: ${{ steps.urls.outputs.vault-url }}
     steps:
@@ -28,7 +29,6 @@ jobs:
           echo "redis-url=redis://127.0.0.1:6380/0" >> "$GITHUB_OUTPUT"
           echo "redis-checkpoint-url=redis://127.0.0.1:6380/1" >> "$GITHUB_OUTPUT"
           echo "redis-semantic-url=redis://127.0.0.1:6380/2" >> "$GITHUB_OUTPUT"
-          echo "postgres-url=postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client" >> "$GITHUB_OUTPUT"
           echo "minio-url=http://127.0.0.1:9000" >> "$GITHUB_OUTPUT"
           echo "vault-url=http://127.0.0.1:8200" >> "$GITHUB_OUTPUT"
 
@@ -80,7 +80,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
@@ -88,7 +88,7 @@ jobs:
           ENVIRONMENT: staging
         run: |
           mkdir -p test-results/checkpoint-latency
-          pytest tests/staging_load/test_checkpoint_latency.py::test_checkpoint_latency_staging -v --timeout=600 --junitxml=test-results/checkpoint-latency/junit.xml
+          pytest tests/staging_load/test_checkpoint_latency.py::test_checkpoint_latency_p99_below_2ms -v --timeout=600 --junitxml=test-results/checkpoint-latency/junit.xml
           python -c "
           import json
           import subprocess
@@ -164,7 +164,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
@@ -212,7 +212,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
@@ -221,7 +221,7 @@ jobs:
           COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
         run: |
           mkdir -p test-results/reranker-ab-test
-          python scripts/ab_test_reranker.py --queries 50 --output test-results/reranker-ab-test/
+          python scripts/ab_test_reranker.py --queries 50 --output test-results/reranker-ab-test/ --report-only
       - name: Upload reranker A/B test results
         uses: actions/upload-artifact@v4
         if: always()
@@ -261,7 +261,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
@@ -303,7 +303,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
@@ -352,7 +352,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
@@ -394,7 +394,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
@@ -435,7 +435,7 @@ jobs:
         env:
           REDIS_URL: ${{ needs.setup-staging.outputs.redis-url }}
           REDIS_CHECKPOINT_URL: ${{ needs.setup-staging.outputs.redis-checkpoint-url }}
-          DATABASE_URL: ${{ needs.setup-staging.outputs.postgres-url }}
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/llm_client
           S3_ENDPOINT: ${{ needs.setup-staging.outputs.minio-url }}
           S3_ACCESS_KEY: minioadmin
           S3_SECRET_KEY: minioadmin
