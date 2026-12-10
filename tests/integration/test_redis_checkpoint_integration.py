@@ -213,13 +213,13 @@ class TestRedisCheckpointerIntegration:
     @pytest.mark.asyncio
     async def test_connection_error_handling(self, checkpointer, sample_checkpoint, sample_config):
         """Test handling of Redis connection errors."""
-        # Arrange - mock the Redis client to always fail
+        # Arrange - make the retried write operation always fail
         import redis.asyncio as aioredis
 
-        async def failing_set(*args, **kwargs):
+        async def failing_store(*args, **kwargs):
             raise aioredis.ConnectionError("Connection refused")
 
-        checkpointer._redis_client.set = failing_set
+        checkpointer._store_checkpoint_with_ttl = failing_store
 
         # Act & Assert - should raise CheckpointWriteError after retries
         with pytest.raises(Exception) as exc_info:
