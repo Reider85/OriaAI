@@ -99,14 +99,10 @@ class RedisCheckpointer(BaseCheckpointSaver):
                 "metadata": metadata,
             }
         )
-        await self._retry_redis_operation(
-            lambda: self._store_checkpoint_with_ttl(key, stored_value)
-        )
-
-        # Update latest checkpoint index for this thread
+        # Store the checkpoint and advance the latest index in a single pipeline.
         latest_key = f"checkpoint:{thread_id}:latest"
         await self._retry_redis_operation(
-            lambda: self._redis_client.set(latest_key, checkpoint_id, ex=self._ttl_seconds)
+            lambda: self._store_checkpoint_with_ttl(key, stored_value, latest_key, checkpoint_id)
         )
 
         # Record write latency metrics
@@ -358,9 +354,14 @@ class RedisCheckpointer(BaseCheckpointSaver):
 
         return thread_ids
 
-    async def _store_checkpoint_with_ttl(self, key: str, value: str) -> None:
-        """Store checkpoint with TTL using Redis SET command."""
-        await self._redis_client.set(key, value, ex=self._ttl_seconds)
+    async def _store_checkpoint_with_ttl(
+        self, key: str, value: str, latest_key: str, checkpoint_id: str
+    ) -> None:
+        """Store the checkpoint and the latest index in one pipeline round-trip."""
+        async with self._redis_client.pipeline(transaction=False) as pipe:
+            pipe.set(key, value, ex=self._ttl_seconds)
+            pipe.set(latest_key, checkpoint_id, ex=self._ttl_seconds)
+            await pipe.execute()
 
     async def _retry_redis_operation(self, operation) -> None:
         """Execute Redis operation with retry logic.

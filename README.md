@@ -73,7 +73,7 @@ See the [full guide](docs/README.md#starting-the-project) for start script optio
 | Retrieval | Hybrid RAG: PostgreSQL 16 full-text (tsvector + GIN + pg_trgm) fused with vector search, BGE-reranker-base (278M) or Cohere, hybrid query < 50 ms on 10k documents |
 | Caching | Redis semantic answer cache (similarity 0.92) + PostgreSQL facts cache (60–80% smaller RAG context) |
 | Security | PII detection & masking, encrypted forensic stream (AES-256-GCM via Vault transit), S3 access-log auditing with Slack alerts |
-| Durability | Composite Redis + PostgreSQL checkpointer — checkpoints survive Redis eviction and restarts (p99 < 2 ms) |
+| Durability | Composite Redis + PostgreSQL checkpointer — checkpoints survive Redis eviction and restarts (p99 < 5 ms) |
 | Observability | Prometheus metrics, Grafana dashboards, architecture-ideality exporter |
 | Providers | OpenAI · Anthropic · Ollama · any OpenAI-compatible endpoint · Zhipu AI `glm-4.5` · cost-aware router |
 

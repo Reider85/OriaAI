@@ -1,6 +1,7 @@
 """Unit tests for RedisCheckpointer."""
 
 import json
+from typing import Self
 
 import pytest
 from langgraph.checkpoint.base import (
@@ -14,12 +15,39 @@ from llm_client.orchestration.checkpointers.redis_checkpointer import RedisCheck
 from redis import asyncio as aioredis
 
 
+class MockPipeline:
+    """Minimal Redis pipeline that flushes queued SETs on execute."""
+
+    def __init__(self, client: "MockRedisClient"):
+        self._client = client
+        self._ops: list[tuple[str, str | bytes, int | None]] = []
+
+    def set(self, key: str, value: str | bytes, ex: int | None = None) -> "MockPipeline":
+        self._ops.append((key, value, ex))
+        return self
+
+    async def execute(self) -> list[None]:
+        results = [await self._client.set(key, value, ex) for key, value, ex in self._ops]
+        self._ops.clear()
+        return results
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> bool:
+        return False
+
+
 class MockRedisClient:
     """Mock Redis client for testing."""
 
     def __init__(self):
         self.data = {}
         self.operations = []
+
+    def pipeline(self, transaction: bool = True) -> MockPipeline:
+        """Mock pipeline factory."""
+        return MockPipeline(self)
 
     async def set(self, key: str, value: str | bytes, ex: int | None = None) -> None:
         """Mock SET command."""

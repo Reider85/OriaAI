@@ -85,7 +85,7 @@ The RAG pipeline retrieves → reranks → answers:
 
 ### Durability under memory pressure
 
-Redis runs with a global `allkeys-lru` eviction policy — and that's safe: agent checkpoints live in a composite Redis + PostgreSQL checkpointer. If Redis evicts a checkpoint, it is transparently recovered from PostgreSQL (read-through). Nightly benchmarks keep checkpoint latency at p99 < 2 ms over 1000 samples.
+Redis runs with a global `allkeys-lru` eviction policy — and that's safe: agent checkpoints live in a composite Redis + PostgreSQL checkpointer. If Redis evicts a checkpoint, it is transparently recovered from PostgreSQL (read-through). Nightly benchmarks keep checkpoint latency at p99 < 5 ms over 1000 samples.
 
 ### A full stack, one command
 
