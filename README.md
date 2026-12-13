@@ -9,6 +9,7 @@ LangGraph agent orchestration · Hybrid RAG (BM25 + vector + rerankers) · PII-a
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Tests: 194 passing](https://img.shields.io/badge/tests-194%20passing-brightgreen.svg)](docs/README.md#testing)
+[![Latest Release](https://img.shields.io/github/v/release/Reider85/OriaAI?include_prereleases&sort=semver)](https://github.com/Reider85/OriaAI/releases)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Infra: Redis | MinIO | Vault](https://img.shields.io/badge/infra-Redis%20%7C%20MinIO%20%7C%20Vault-red.svg)](docs/README.md#what-is-running-after-start)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://docs.astral.sh/ruff/)
@@ -90,6 +91,12 @@ See the [full guide](docs/README.md#starting-the-project) for start script optio
 ## Project status
 
 Three delivered milestones (core infrastructure & security, ML & search, eviction policy & semantic cache), 194 tests green, nightly staging pipelines. Next: multi-tenant isolation, RBAC, semantic cache rollout, TLS, managed KMS — see the [roadmap](docs/README.md#roadmap).
+
+## Releases
+
+Every push to `main` publishes a dated, commit-tagged GitHub Release (`vYYYY.MM.DD-<short-sha>`). See [all releases](https://github.com/Reider85/OriaAI/releases).
+
+![Latest Release](https://img.shields.io/github/v/release/Reider85/OriaAI?include_prereleases&sort=semver)
 
 ## Star history
 

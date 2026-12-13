@@ -1,0 +1,100 @@
+name: Release on Push
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Create release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      short_sha: ${{ steps.tag.outputs.short_sha }}
+      commits: ${{ steps.changelog.outputs.commits }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute calendar tag
+        id: tag
+        run: |
+          set -euo pipefail
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          BASE="v$(date -u +%Y.%m.%d)-${SHORT_SHA}"
+          TAG="$BASE"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            TAG="${BASE}-${{ github.run_number }}"
+          fi
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Tag: ${TAG}"
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          set -euo pipefail
+          LAST_TAG="$(git tag --sort=-creatordate | head -n 1 || true)"
+          if [ -n "$LAST_TAG" ]; then
+            RANGE=("${LAST_TAG}..HEAD")
+          else
+            RANGE=("--since=7 days ago")
+          fi
+          echo "commits=$(git log --oneline "${RANGE[@]}" | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          {
+            echo 'body<<EOF'
+            git log --pretty=format:'- %s (%h)' "${RANGE[@]}"
+            echo ''
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Package source
+        run: tar -czf "oria-src-${{ steps.tag.outputs.tag }}.tar.gz" src/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: OriaAI ${{ steps.tag.outputs.tag }}
+          body: ${{ steps.changelog.outputs.body }}
+          generate_release_notes: true
+          prerelease: false
+          make_latest: 'true'
+          fail_on_unmatched_files: false
+          files: |
+            oria-src-${{ steps.tag.outputs.tag }}.tar.gz
+            coverage.xml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  summary:
+    name: Release summary
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write summary
+        run: |
+          {
+            echo '## OriaAI release'
+            echo ''
+            echo '| Field | Value |'
+            echo '| --- | --- |'
+            echo '| Tag | ${{ needs.release.outputs.tag }} |'
+            echo '| Commit | ${{ needs.release.outputs.short_sha }} |'
+            echo "| Date (UTC) | $(date -u +%Y-%m-%d) |"
+            echo '| Commits since last tag | ${{ needs.release.outputs.commits }} |'
+            echo '| Release | ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.release.outputs.tag }} |'
+          } >> "$GITHUB_STEP_SUMMARY"
