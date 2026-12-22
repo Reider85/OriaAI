@@ -84,6 +84,7 @@ See the [full guide](docs/README.md#starting-the-project) for start script optio
 |---|---|
 | [Full documentation](docs/README.md) | Capabilities, architecture, **starting & stopping the project**, configuration, API, troubleshooting, FAQ |
 | [ENV.md](ENV.md) | Every environment variable with defaults and descriptions |
+| [Corporate RAG, evaluation & agent scenarios](analytics/README.md) | Corporate corpus onboarding, hybrid retrieval tuning, evaluation/A-B framework, agent and tool scenarios, operational limits |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute: branching, commits, CI requirements |
 | [ORYA_PROXY_CONFIG.md](ORYA_PROXY_CONFIG.md) | Optional HTTPS proxy configuration for the ZAI provider |
 | [docs/](docs/) | Architecture Decision Records (ADR pilots and migration plans) |
