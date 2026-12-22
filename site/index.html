@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OriaAI — Production-grade AI agents you can trust</title>
+  <meta name="description" content="Open-source agent platform with millisecond cancellation, LangGraph orchestration, hybrid RAG, PII-aware dual-stream logging and a complete local production stack.">
+  <meta name="theme-color" content="#080c14">
+  <link rel="canonical" href="https://reider85.github.io/OriaAI/">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://reider85.github.io/OriaAI/">
+  <meta property="og:title" content="OriaAI — Production-grade AI agents you can trust">
+  <meta property="og:description" content="Cancellable, auditable, grounded AI agents. LangGraph + hybrid RAG + PII-aware logging + full local stack in one command.">
+  <meta property="og:image" content="https://reider85.github.io/OriaAI/og-image.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="OriaAI — Production-grade AI agents you can trust">
+  <meta name="twitter:description" content="Cancellable, auditable, grounded AI agents. LangGraph + hybrid RAG + PII-aware logging + full local stack in one command.">
+  <meta name="twitter:image" content="https://reider85.github.io/OriaAI/og-image.png">
+
+  <link rel="stylesheet" href="./styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "OriaAI",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Windows, Linux, macOS",
+    "description": "Production-grade AI agent platform with cancellation, hybrid RAG, PII-aware logging and a complete local stack.",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "codeRepository": "https://github.com/Reider85/OriaAI",
+    "url": "https://reider85.github.io/OriaAI/",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="OriaAI home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" role="img" focusable="false">
+            <path d="M16 2.5 19.6 11l9.2.7-7 6 2.2 8.9L16 22.1l-8 4.5L10.2 17.7l-7-6 9.2-.7L16 2.5Z"/>
+          </svg>
+        </span>
+        <span class="brand-text">OriaAI</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu" aria-label="Toggle navigation">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="nav" id="nav-menu" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#quick-start">Quick start</a>
+        <a href="#compare">Why OriaAI</a>
+        <a href="https://github.com/Reider85/OriaAI/tree/main/docs" target="_blank" rel="noopener">Docs</a>
+        <a class="btn btn-primary btn-small" href="https://github.com/Reider85/OriaAI" target="_blank" rel="noopener" aria-label="Star OriaAI on GitHub">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
+          <span>Star</span>
+          <span class="star-chip" data-star-count>3</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Open source · Apache 2.0 · Python 3.11+</p>
+          <h1>Production-grade AI agents you can <span class="gradient-text">actually trust</span>.</h1>
+          <p class="lead">
+            Cancellable, auditable, and grounded in your documents. LangGraph orchestration,
+            hybrid RAG, PII-aware dual-stream logging, multi-provider LLMs — and the full local
+            production stack in one command.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-large" href="https://github.com/Reider85/OriaAI" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
+              Star on GitHub
+              <span class="hero-star-count" data-star-count>3</span>
+            </a>
+            <a class="btn btn-ghost btn-large" href="#quick-start">
+              Quick start
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 1.5a.75.75 0 0 1 .75.75v8.19l2.72-2.72a.75.75 0 1 1 1.06 1.06l-4 4a.75.75 0 0 1-1.06 0l-4-4a.75.75 0 0 1 1.06-1.06l2.72 2.72V2.25A.75.75 0 0 1 8 1.5Z"/></svg>
+            </a>
+          </div>
+
+          <ul class="badges" aria-label="Project badges">
+            <li><a class="pill" href="https://github.com/Reider85/OriaAI/blob/main/LICENSE" target="_blank" rel="noopener">License: Apache 2.0</a></li>
+            <li><a class="pill" href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python 3.11+</a></li>
+            <li><a class="pill pill-green" href="https://github.com/Reider85/OriaAI/blob/main/docs/README.md#testing" target="_blank" rel="noopener">Tests: 194 passing</a></li>
+            <li><a class="pill" href="https://github.com/Reider85/OriaAI/releases" target="_blank" rel="noopener">Latest release</a></li>
+            <li><a class="pill pill-star" href="https://github.com/Reider85/OriaAI" target="_blank" rel="noopener">Stars: <span data-star-count>3</span></a></li>
+            <li><a class="pill" href="https://github.com/Reider85/OriaAI/commits/main" target="_blank" rel="noopener">Last commit</a></li>
+          </ul>
+        </div>
+
+        <div class="hero-visual">
+          <div class="demo-frame">
+            <div class="demo-bar" aria-hidden="true">
+              <span></span><span></span><span></span>
+              <span class="demo-title">OriaAI UI · localhost:8501</span>
+            </div>
+            <video class="demo-video" autoplay loop muted playsinline poster="./assets/demo-poster.png" preload="metadata" aria-label="OriaAI Streamlit demo showing streaming responses, document ingestion and cancellation">
+              <source src="./assets/demo.webm" type="video/webm">
+              <source src="./assets/demo.mp4" type="video/mp4">
+              <a href="https://github.com/Reider85/OriaAI/blob/main/assets/demo.gif">Watch the OriaAI demo</a>
+            </video>
+          </div>
+          <div class="hero-stats">
+            <div class="hero-stat">
+              <strong>194</strong>
+              <span>automated tests</span>
+            </div>
+            <div class="hero-stat">
+              <strong>&lt; 50 ms</strong>
+              <span>hybrid RAG query</span>
+            </div>
+            <div class="hero-stat">
+              <strong>p99 &lt; 2 ms</strong>
+              <span>checkpoint latency</span>
+            </div>
+            <div class="hero-stat">
+              <strong>−60–80%</strong>
+              <span>RAG context size</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Built for the hard parts</p>
+          <h2>Most LLM demos fall apart in production. This one is designed for it.</h2>
+          <p class="section-sub">Cancellation, audit trails, grounded retrieval, durable checkpoints and observability are first-class concerns — not afterthoughts.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card feature-card">
+            <div class="icon-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 5v14M16 5v14" stroke-linecap="round"/><rect x="4" y="5" width="16" height="14" rx="3"/></svg>
+            </div>
+            <h3>Stop runaway agents in milliseconds</h3>
+            <p>Redis pub/sub cancellation transport, an HTTP cancel endpoint, a UI Stop button — and auto-cancel when the user closes the tab via <code>navigator.sendBeacon</code>.</p>
+            <ul class="check-list">
+              <li>Every cancellation logged</li>
+              <li>Masked operational + forensic trace</li>
+            </ul>
+          </article>
+
+          <article class="card feature-card">
+            <div class="icon-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 1 1 2.34 5.66" stroke-linecap="round"/><path d="M4 20v-5h5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4l2.5 1.5" stroke-linecap="round"/></svg>
+            </div>
+            <h3>Agents that don't loop forever</h3>
+            <p>State-delta cycle detection compares consecutive iterations. When two runs are ~95% similar, the agent is flagged as <code>cycle_detected</code> instead of silently burning tokens.</p>
+            <ul class="check-list">
+              <li>Configurable threshold</li>
+              <li>Budget-aware by design</li>
+            </ul>
+          </article>
+
+          <article class="card feature-card">
+            <div class="icon-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5" stroke-linecap="round"/><path d="M8 11h6M11 8v6" stroke-linecap="round"/></svg>
+            </div>
+            <h3>Answers grounded in your documents</h3>
+            <p>Hybrid retrieval fuses PostgreSQL full-text search (tsvector + GIN + pg_trgm) with vector search, then reranks with BGE or Cohere. Facts and semantic caches cut cost and latency.</p>
+            <ul class="check-list">
+              <li>Facts cache: 60–80% smaller context</li>
+              <li>Semantic answer cache at 0.92 similarity</li>
+            </ul>
+          </article>
+
+          <article class="card feature-card">
+            <div class="icon-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 5 6v5c0 4.4 2.9 8.3 7 9.5 4.1-1.2 7-5.1 7-9.5V6l-7-3Z" stroke-linejoin="round"/><path d="m9.2 12.1 1.9 1.9 3.7-3.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Privacy and auditability by default</h3>
+            <p>Presidio PII detection masks operational logs. A forensic stream is encrypted with AES-256-GCM via Vault transit, and S3 access logs trigger alerts for unexpected readers.</p>
+            <ul class="check-list">
+              <li>30-day operational / 90+ day forensic</li>
+              <li>Encrypted traces, not plaintext logs</li>
+            </ul>
+          </article>
+
+          <article class="card feature-card">
+            <div class="icon-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4" width="17" height="13" rx="3"/><path d="M8 21h8M12 17v4" stroke-linecap="round"/><path d="m8 10 2 2-2 2M12.5 14H16" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Any LLM provider, cost-aware</h3>
+            <p>Switch between OpenAI, Anthropic, Ollama (fully local), any OpenAI-compatible endpoint and Zhipu AI <code>glm-4.5</code>. A router adds budgets, circuit breaking and shadow rollout.</p>
+            <ul class="check-list">
+              <li>Provider-agnostic configuration</li>
+              <li>80% cost-guard auto-switch</li>
+            </ul>
+          </article>
+
+          <article class="card feature-card">
+            <div class="icon-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01" stroke-linecap="round"/></svg>
+            </div>
+            <h3>A real production stack, locally</h3>
+            <p>Redis, PostgreSQL 16 (pgvector + full-text), MinIO, Vault, Prometheus, Grafana and the agent service — started and health-checked by one script, with the same topology as staging.</p>
+            <ul class="check-list">
+              <li>One command on Windows</li>
+              <li>Docker Compose manual path anywhere</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="highlights">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">What you get</p>
+          <h2>Everything needed to run an agent platform — not a toy chat loop</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="highlights-table">
+            <thead>
+              <tr><th>Area</th><th>What you get</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="table-key">Agent orchestration</span></td>
+                <td>LangGraph agents with MCP-style tool orchestration, cancellation, cycle detection and SSE tool events.</td>
+              </tr>
+              <tr>
+                <td><span class="table-key">Retrieval</span></td>
+                <td>Hybrid RAG: PostgreSQL 16 full-text (tsvector + GIN + pg_trgm) fused with vector search, BGE-reranker-base or Cohere, hybrid query &lt; 50 ms on 10k documents.</td>
+              </tr>
+              <tr>
+                <td><span class="table-key">Caching</span></td>
+                <td>Redis semantic answer cache (0.92 similarity) + PostgreSQL facts cache (60–80% smaller RAG context).</td>
+              </tr>
+              <tr>
+                <td><span class="table-key">Security</span></td>
+                <td>PII detection and masking, encrypted forensic stream via Vault transit, S3 access-log auditing with Slack alerts.</td>
+              </tr>
+              <tr>
+                <td><span class="table-key">Durability</span></td>
+                <td>Composite Redis + PostgreSQL checkpointer — checkpoints survive Redis eviction and restarts (p99 &lt; 2 ms).</td>
+              </tr>
+              <tr>
+                <td><span class="table-key">Observability</span></td>
+                <td>Prometheus metrics, Grafana dashboards and an architecture-ideality exporter.</td>
+              </tr>
+              <tr>
+                <td><span class="table-key">Providers</span></td>
+                <td>OpenAI, Anthropic, Ollama, any OpenAI-compatible endpoint, Zhipu AI <code>glm-4.5</code> and a cost-aware router.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Architecture</p>
+          <h2>One service, two streams, five backing systems</h2>
+          <p class="section-sub">The Streamlit UI talks to a FastAPI agent service. LangGraph handles reasoning and tools, RAG grounds answers, and isolated backing services keep cancellation, state, storage and audit reliable.</p>
+        </div>
+
+        <div class="architecture-diagram" role="img" aria-label="OriaAI architecture: Streamlit UI to FastAPI agent service, LangGraph agent and RAG pipeline, backed by Redis, PostgreSQL, MinIO, Vault, LLM providers and Prometheus/Grafana">
+          <div class="arch-node arch-client">
+            <span class="arch-label">Client</span>
+            <strong>Streamlit UI · :8501</strong>
+            <span>chat · ingestion · Stop button · auto-cancel on tab close</span>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">↓ HTTP / SSE</div>
+          <div class="arch-node arch-service">
+            <span class="arch-label">Service</span>
+            <strong>FastAPI Agent Service · :8000</strong>
+            <span>POST /sessions/{id}/cancel · POST /documents · SSE tool events</span>
+          </div>
+          <div class="arch-split">
+            <div class="arch-node arch-core">
+              <span class="arch-label">Reasoning</span>
+              <strong>LangGraph Agent</strong>
+              <span>state-delta cycle detection · MCP-style tools · checkpoints</span>
+            </div>
+            <div class="arch-node arch-core">
+              <span class="arch-label">Retrieval</span>
+              <strong>RAG Pipeline</strong>
+              <span>retrieve → rerank → answer · BGE / Cohere · facts cache</span>
+            </div>
+          </div>
+          <div class="arch-arrow" aria-hidden="true">↓</div>
+          <div class="arch-infra">
+            <div class="arch-node arch-small"><strong>Redis</strong><span>cancel pub/sub · WAL · semantic cache · allkeys-lru</span></div>
+            <div class="arch-node arch-small"><strong>PostgreSQL 16</strong><span>pgvector · tsvector + GIN · facts · checkpoints</span></div>
+            <div class="arch-node arch-small"><strong>MinIO</strong><span>S3 files · encrypted forensic bucket · lifecycle rules</span></div>
+            <div class="arch-node arch-small"><strong>Vault</strong><span>transit AES-256-GCM · forensic encryption</span></div>
+            <div class="arch-node arch-small"><strong>LLM Providers</strong><span>OpenAI · Anthropic · Ollama · custom · Zhipu AI</span></div>
+            <div class="arch-node arch-small"><strong>Prometheus + Grafana</strong><span>metrics · dashboards · ideality exporter</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="quick-start">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Quick start</p>
+          <h2>From clone to a running UI in one command</h2>
+          <p class="section-sub">The start script prepares <code>.env</code>, starts Docker Desktop, brings up every service, waits for health checks and opens the UI.</p>
+        </div>
+
+        <div class="quickstart-grid">
+          <div class="code-panel">
+            <div class="tabs" role="tablist" aria-label="Platform">
+              <button class="tab is-active" id="tab-windows" role="tab" aria-selected="true" aria-controls="panel-windows" type="button">Windows</button>
+              <button class="tab" id="tab-unix" role="tab" aria-selected="false" aria-controls="panel-unix" type="button">Linux / macOS</button>
+            </div>
+
+            <div class="tab-panel" id="panel-windows" role="tabpanel" aria-labelledby="tab-windows">
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy-target="code-windows" aria-label="Copy Windows commands">Copy</button>
+                <pre><code id="code-windows">git clone https://github.com/Reider85/OriaAI.git
+cd OriaAI
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1</code></pre>
+              </div>
+              <p class="code-note">Opens <a href="http://127.0.0.1:8501" target="_blank" rel="noopener">http://127.0.0.1:8501</a> when the stack is healthy. Stop with <code>scripts\stop.ps1</code>.</p>
+            </div>
+
+            <div class="tab-panel" id="panel-unix" role="tabpanel" aria-labelledby="tab-unix" hidden>
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy-target="code-unix" aria-label="Copy Linux and macOS commands">Copy</button>
+                <pre><code id="code-unix">git clone https://github.com/Reider85/OriaAI.git
+cd OriaAI
+cp .env.example .env
+docker compose up -d
+pip install -e ".[dev]"
+streamlit run src/llm_client/ui/app.py</code></pre>
+              </div>
+              <p class="code-note">Set <code>OPENAI_API_KEY</code> and <code>TAVILY_API_KEY</code> in <code>.env</code> first, or switch providers — see <a href="https://github.com/Reider85/OriaAI/blob/main/ENV.md" target="_blank" rel="noopener">ENV.md</a>.</p>
+            </div>
+          </div>
+
+          <div class="requirements-card card">
+            <h3>What you need</h3>
+            <ul class="requirements-list">
+              <li><span>Runtime</span><strong>Python 3.11+ and Docker</strong></li>
+              <li><span>Local stack</span><strong>Redis · PostgreSQL 16 · MinIO · Vault · Prometheus · Grafana</strong></li>
+              <li><span>AI keys</span><strong>OpenAI by default; optional if you switch providers or disable web search</strong></li>
+              <li><span>Disk</span><strong>~600 MB for the BGE reranker model</strong></li>
+              <li><span>UI</span><strong>Streamlit at :8501, agent API at :8000</strong></li>
+            </ul>
+            <a class="text-link" href="https://github.com/Reider85/OriaAI/blob/main/docs/README.md" target="_blank" rel="noopener">Read the full documentation →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="compare">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Why OriaAI?</p>
+          <h2>Frameworks give you building blocks. OriaAI ships the production shape.</h2>
+          <p class="section-sub">LangChain, LlamaIndex and Haystack are excellent foundations. OriaAI packages the operational parts teams otherwise assemble from scratch.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">Production requirement</th>
+                <th scope="col" class="col-oria">OriaAI</th>
+                <th scope="col">Typical LLM framework</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Stop a running agent + auto-cancel on tab close</td>
+                <td class="col-oria"><span class="yes">Built in</span></td>
+                <td>Build it yourself</td>
+              </tr>
+              <tr>
+                <td>Loop / cycle detection before budget burn</td>
+                <td class="col-oria"><span class="yes">Built in</span></td>
+                <td>Build it yourself</td>
+              </tr>
+              <tr>
+                <td>PII masking + encrypted forensic audit stream</td>
+                <td class="col-oria"><span class="yes">Built in</span></td>
+                <td>Integrate separate tools</td>
+              </tr>
+              <tr>
+                <td>Durable checkpoints across Redis eviction</td>
+                <td class="col-oria"><span class="yes">Redis + PostgreSQL</span></td>
+                <td>Choose and implement a backend</td>
+              </tr>
+              <tr>
+                <td>Local production topology (DB, S3, Vault, metrics)</td>
+                <td class="col-oria"><span class="yes">One command</span></td>
+                <td>Compose it yourself</td>
+              </tr>
+              <tr>
+                <td>RAG quality gate with objective A/B metrics</td>
+                <td class="col-oria"><span class="yes">recall@5 + latency</span></td>
+                <td>Custom evaluation harness</td>
+              </tr>
+              <tr>
+                <td>Multi-provider routing with budget guard</td>
+                <td class="col-oria"><span class="yes">Cost-aware router</span></td>
+                <td>Add via integrations</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="metrics">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Measured, not promised</p>
+          <h2>Quality you can verify</h2>
+          <p class="section-sub">The test suite, nightly staging pipelines and A/B evaluation framework back every number on this page.</p>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-value">194</div>
+            <div class="metric-label">automated tests</div>
+            <p>122 unit · 16 integration · 56 staging-load, green in ~65 seconds on a laptop.</p>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">&lt; 50 ms</div>
+            <div class="metric-label">hybrid search query</div>
+            <p>Full-text + vector retrieval over 10,000 documents on staging.</p>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">p99 &lt; 2 ms</div>
+            <div class="metric-label">checkpoint latency</div>
+            <p>Composite Redis + PostgreSQL checkpointer over 1,000 nightly samples.</p>
+          </div>
+          <div class="metric-card">
+            <div class="metric-value">60–80%</div>
+            <div class="metric-label">smaller RAG context</div>
+            <p>Facts cache extracts compact facts at indexing time instead of replaying raw chunks.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section cta-section">
+      <div class="container">
+        <div class="cta-card">
+          <div class="cta-copy">
+            <p class="eyebrow">Open source · Apache 2.0</p>
+            <h2>If OriaAI saves you time, give it a star.</h2>
+            <p>Stars help more engineers find a production-ready alternative to assembling agent infrastructure from scratch.</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary btn-large" href="https://github.com/Reider85/OriaAI" target="_blank" rel="noopener">
+                <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
+                Star on GitHub
+                <span class="hero-star-count" data-star-count>3</span>
+              </a>
+              <a class="btn btn-ghost btn-large" href="https://github.com/Reider85/OriaAI/fork" target="_blank" rel="noopener">Fork the repo</a>
+            </div>
+            <p class="cta-meta"><span data-fork-count>0</span> forks · <a href="https://star-history.com/#Reider85/OriaAI&Date" target="_blank" rel="noopener">View star history</a> · <a href="https://github.com/Reider85/OriaAI/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing guide</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" role="img" focusable="false"><path d="M16 2.5 19.6 11l9.2.7-7 6 2.2 8.9L16 22.1l-8 4.5L10.2 17.7l-7-6 9.2-.7L16 2.5Z"/></svg>
+          </span>
+          <span class="brand-text">OriaAI</span>
+        </a>
+        <p>Production-grade AI agents you can actually trust.</p>
+      </div>
+      <div class="footer-links">
+        <div>
+          <h4>Project</h4>
+          <a href="https://github.com/Reider85/OriaAI" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/Reider85/OriaAI/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/Reider85/OriaAI/blob/main/docs/README.md" target="_blank" rel="noopener">Documentation</a>
+          <a href="https://github.com/Reider85/OriaAI/blob/main/ENV.md" target="_blank" rel="noopener">Environment variables</a>
+        </div>
+        <div>
+          <h4>Community</h4>
+          <a href="https://github.com/Reider85/OriaAI/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contributing</a>
+          <a href="https://github.com/Reider85/OriaAI/issues" target="_blank" rel="noopener">Issues</a>
+          <a href="https://github.com/Reider85/OriaAI/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+          <a href="https://star-history.com/#Reider85/OriaAI&Date" target="_blank" rel="noopener">Star history</a>
+        </div>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© <span id="year">2026</span> OriaAI · Apache 2.0</span>
+      <span>Built with FastAPI, LangGraph, PostgreSQL, Redis, MinIO and Vault.</span>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

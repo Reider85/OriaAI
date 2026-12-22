@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07101c"/>
+      <stop offset="0.55" stop-color="#0a1523"/>
+      <stop offset="1" stop-color="#070b12"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4ade80"/>
+      <stop offset="0.55" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="0.2" cy="0.2" r="0.7">
+      <stop offset="0" stop-color="#4ade80" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#4ade80" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.85" cy="0.1" r="0.65">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="56" height="56" patternUnits="userSpaceOnUse">
+      <path d="M 56 0 L 0 0 0 56" fill="none" stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#grid)"/>
+  <rect width="1280" height="640" fill="url(#glow1)"/>
+  <rect width="1280" height="640" fill="url(#glow2)"/>
+
+  <g transform="translate(72 70)">
+    <rect width="72" height="72" rx="20" fill="#0f1b2d" stroke="url(#accent)" stroke-width="3"/>
+    <path d="M36 15 41.8 28.6l14.9 1.2-11.4 9.8 3.6 14.6L36 46.7 20.1 54.2l3.6-14.6L12.3 29.8l14.9-1.2L36 15Z" fill="url(#accent)"/>
+    <text x="94" y="50" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="44" font-weight="800" fill="#e8eef7" letter-spacing="-1">OriaAI</text>
+    <text x="90" y="104" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="20" font-weight="600" fill="#9fb0c6" letter-spacing="3">OPEN SOURCE · APACHE 2.0 · PYTHON 3.11+</text>
+  </g>
+
+  <g transform="translate(72 230)">
+    <text font-family="Segoe UI, Inter, Arial, sans-serif" font-size="58" font-weight="800" fill="#e8eef7" letter-spacing="-2">Production-grade AI agents</text>
+    <text y="74" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="58" font-weight="800" fill="url(#accent)" letter-spacing="-2">you can actually trust.</text>
+    <text y="132" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="23" font-weight="400" fill="#a9b6c8">Cancellable · auditable · grounded in your documents · full local stack in one command</text>
+  </g>
+
+  <g transform="translate(72 462)" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="20" font-weight="700">
+    <g>
+      <rect width="250" height="52" rx="14" fill="#0f1b2a" stroke="#4ade80" stroke-opacity="0.4"/>
+      <circle cx="26" cy="26" r="5" fill="#4ade80"/>
+      <text x="44" y="33" fill="#d7e7da">Millisecond cancellation</text>
+    </g>
+    <g transform="translate(268 0)">
+      <rect width="240" height="52" rx="14" fill="#0f1b2a" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <circle cx="26" cy="26" r="5" fill="#38bdf8"/>
+      <text x="44" y="33" fill="#d7e7da">Hybrid RAG + rerank</text>
+    </g>
+    <g transform="translate(526 0)">
+      <rect width="262" height="52" rx="14" fill="#0f1b2a" stroke="#a78bfa" stroke-opacity="0.4"/>
+      <circle cx="26" cy="26" r="5" fill="#a78bfa"/>
+      <text x="44" y="33" fill="#d7e7da">PII-aware forensic audit</text>
+    </g>
+    <g transform="translate(806 0)">
+      <rect width="330" height="52" rx="14" fill="#0f1b2a" stroke="#94a3b8" stroke-opacity="0.35"/>
+      <circle cx="26" cy="26" r="5" fill="#94a3b8"/>
+      <text x="44" y="33" fill="#d7e7da">One-command production stack</text>
+    </g>
+  </g>
+
+  <text x="72" y="588" font-family="Consolas, monospace" font-size="20" fill="#7d8ca1">reider85.github.io/OriaAI</text>
+  <text x="1208" y="588" text-anchor="end" font-family="Consolas, monospace" font-size="20" fill="#7d8ca1">github.com/Reider85/OriaAI</text>
+</svg>

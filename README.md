@@ -17,7 +17,7 @@ LangGraph agent orchestration · Hybrid RAG (BM25 + vector + rerankers) · PII-a
 
 ![OriaAI demo](assets/demo.gif)
 
-[Quick start](#quick-start) · [Full documentation](docs/README.md) · [Environment variables](ENV.md) · [Contributing](CONTRIBUTING.md)
+[Website](https://reider85.github.io/OriaAI/) · [Quick start](#quick-start) · [Full documentation](docs/README.md) · [Environment variables](ENV.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
